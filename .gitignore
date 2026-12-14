@@ -1,0 +1,11 @@
+target/
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+.env
+.env.*
+*.log
+*.p12
+*.jks

@@ -1,93 +1,82 @@
-# dezhban
+# Dezhban
 
+A Java reference implementation of an authorization server, built one phase at a time. **Phase 01 provides the application and database foundation.** The application denies every HTTP request. Login, OAuth endpoints, business tables and credentials arrive in later phases. This build is for learning and infrastructure validation.
 
+## Start here
 
-## Getting started
+- [Phase 01 walkthrough and debugger guide](docs/phases/01-foundation.md)
+- [Module boundaries and database conventions](docs/decisions/001-foundation.md)
+- [DBA bootstrap grants](db/oracle/phase-01-grants.sql)
+- [Liquibase master changelog](dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml)
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+Use a JDK 25 and Maven 3.9.x. The reference build used JDK 25.0.5 and Maven 3.9.16. Boot 4.2.0 manages Spring Security 7.2.0, Hibernate, the Oracle JDBC driver and Liquibase. Maven resolves the exact versions in the Boot dependency management POM. The authorization server dependency will enter with the OAuth implementation.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+From the repository root, check the JDK Maven actually uses and run the build.
 
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin https://gitlab.com/khesam109/dezhban.git
-git branch -M main
-git push -uf origin main
+```sh
+mvn --version
+mvn clean verify
 ```
 
-## Integrate with your tools
+The default tests need no database service. They check HTTP access, migration startup, persistence wiring and module boundaries. H2 is test-only and cannot establish compatibility with Oracle. Only the server JAR is executable.
 
-* [Set up project integrations](https://gitlab.com/khesam109/dezhban/-/settings/integrations)
+## Connect to Oracle 19c
 
-## Collaborate with your team
+Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. Run the DBA grants file once in the intended PDB. The only Phase 01 application schema objects are Liquibase's two tracking tables. No business-object SQL is required yet.
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+Provide values via a secret manager or the process environment. Never commit credentials, put passwords in JDBC URLs or pass them as command-line arguments. For a remote service use the DBA-approved encrypted JDBC Thin connection, server identity verification and trust configuration. Do not use a production database for tests.
 
-## Test and Deploy
+| Variable | Process | Meaning |
+|---|---|---|
+| `DEZHBAN_DB_URL` | Migration or server | JDBC Thin service URL for the selected PDB |
+| `DEZHBAN_MIGRATION_PASSWORD` | Migration only | Schema owner password |
+| `DEZHBAN_DB_PASSWORD` | Server only | Runtime account password |
+| `DEZHBAN_TEST_DB_URL` | Opt-in Oracle test only | Dedicated test PDB JDBC Thin URL |
 
-Use the built-in continuous integration in GitLab.
+### 1. Migrate
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+Run in a dedicated process with the URL and owner credential. Activate only the migrate profile. It starts without HTTP, applies the XML changelog and exits. Check for exit status zero before starting the web process. Repeating the command should find no pending changes.
 
-***
+```sh
+java -jar dezhban-server/target/dezhban-server-0.1.0-SNAPSHOT.jar --spring.profiles.active=migrate
+```
 
-# Editing this README
+### 2. Start the server
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+Start a separate process with the URL and runtime password. Keep the owner password out of its environment. No active profile is required. The runtime disables Liquibase, disables SQL initialization and uses Hibernate schema validation.
 
-## Suggestions for a good README
+```sh
+java -jar dezhban-server/target/dezhban-server-0.1.0-SNAPSHOT.jar
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+After the startup message, check the security baseline from another terminal.
 
-## Name
-Choose a self-explaining name for your project.
+```sh
+curl -i http://localhost:8080/login
+```
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+Expect **403 Forbidden**. There is no login page or generated password. A 403 verifies the security boundary only. Check the Oracle integration test separately for migration and privilege evidence.
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+### 3. Run the Oracle integration test
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+In an isolated test environment supply `DEZHBAN_TEST_DB_URL` and both **test** passwords using the names above. Use a dedicated PDB with the accounts and grants already provisioned. The test runs the real master changelog twice and persists the baseline tag. It does not clean or drop the schema. The explicit Maven profile fails if the test service is missing.
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+```sh
+mvn -Poracle-it clean verify
+```
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+See `dezhban-server/target/surefire-reports` and `dezhban-server/target/failsafe-reports` for results. Repeat against the actual 19c release before treating the deployment as verified.
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+## Learning sequence
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+| Phases | Focus |
+|---|---|
+| 01–03 | Boot and persistence, identity, Spring Security filter chains |
+| 04–08 | Authenticator lifecycle, passwords, HTTP sessions, WebAuthn and Sokan hardware login |
+| 09–10 | Effective permissions, scope rules and client registration |
+| 11–16 | Authorization Server, PKCE, grant persistence, revocation, resource servers, consent and refresh |
+| 17–19 | Administration, operational hardening and OpenID Connect |
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method. These are design commitments for later phases.
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+Each phase begins with database review. A phase branch contains the reference implementation, tests and notes. After review and acceptance, merge the completed phase into `main` and branch the next phase from that result.

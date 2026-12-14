@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- A rollback target before the first business table. Later releases append
+         explicit includes of module changelogs in dependency order. -->
+    <changeSet id="001-foundation" author="dezhban">
+        <tagDatabase tag="phase-01-foundation"/>
+    </changeSet>
+</databaseChangeLog>
