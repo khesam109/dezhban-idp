@@ -1,0 +1,5 @@
+-- Oracle omits all-null entries. Secondary contacts do not compete for this key.
+CREATE UNIQUE INDEX DEZHBAN.USER_CONTACT_PRIMARY_UK ON DEZHBAN.USER_CONTACT (
+    CASE WHEN IS_PRIMARY = 1 THEN USER_ID END,
+    CASE WHEN IS_PRIMARY = 1 THEN CONTACT_TYPE END
+);

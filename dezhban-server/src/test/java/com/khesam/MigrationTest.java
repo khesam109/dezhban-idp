@@ -22,6 +22,7 @@ class MigrationTest {
                     .run("--spring.profiles.active=migrate",
                             "--spring.datasource.url=" + url,
                             "--spring.datasource.password=",
+                            "--spring.jpa.hibernate.ddl-auto=none",
                             "--spring.datasource.hikari.connection-init-sql=")) {
                 assertThat(context.getBeansOfType(SecurityFilterChain.class)).isEmpty();
                 var jdbc = context.getBean(JdbcTemplate.class);

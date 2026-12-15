@@ -1,9 +1,12 @@
 # Dezhban
 
-A Java reference implementation of an authorization server, built one phase at a time. **Phase 01 provides the application and database foundation.** The application denies every HTTP request. Login, OAuth endpoints, business tables and credentials arrive in later phases. This build is for learning and infrastructure validation.
+A Java reference implementation of an authorization server, built one phase at a time. **Phase 02 adds identity, profiles and contact management.** The identity APIs are internal Java contracts. All HTTP requests are still denied. Passwords, WebAuthn, Mofatesh enrollment and OAuth endpoints are scheduled for later phases.
 
 ## Start here
 
+- [Phase 02 identity model, transactions and exercises](docs/phases/02-identity.md)
+- [Identity Java contracts](dezhban-identity/src/main/java/com/khesam/identity/api)
+- [Phase 02 Oracle SQL, rollbacks and XML changelog](dezhban-identity/src/main/resources/db/changelog/identity/002-accounts)
 - [Phase 01 walkthrough and debugger guide](docs/phases/01-foundation.md)
 - [Module boundaries and database conventions](docs/decisions/001-foundation.md)
 - [DBA bootstrap grants](db/oracle/phase-01-grants.sql)
@@ -18,11 +21,11 @@ mvn --version
 mvn clean verify
 ```
 
-The default tests need no database service. They check HTTP access, migration startup, persistence wiring and module boundaries. H2 is test-only and cannot establish compatibility with Oracle. Only the server JAR is executable.
+The default tests need no database service. They check identity policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and schema validation is disabled only in the two H2 tests. Oracle integration tests validate the actual mappings. Only the server JAR is executable.
 
 ## Connect to Oracle 19c
 
-Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. Run the DBA grants file once in the intended PDB. The only Phase 01 application schema objects are Liquibase's two tracking tables. No business-object SQL is required yet.
+Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. For a fresh installation run [Phase 01 grants](db/oracle/phase-01-grants.sql) and [Phase 02 grants](db/oracle/phase-02-grants.sql) in the intended PDB as the DBA. For an upgrade, the second file adds CREATE SEQUENCE to the owner. Then run the migrator. Liquibase applies the schema, constraints, indexes and runtime grants in dependency order.
 
 Provide values via a secret manager or the process environment. Never commit credentials, put passwords in JDBC URLs or pass them as command-line arguments. For a remote service use the DBA-approved encrypted JDBC Thin connection, server identity verification and trust configuration. Do not use a production database for tests.
 
@@ -59,7 +62,7 @@ Expect **403 Forbidden**. There is no login page or generated password. A 403 ve
 
 ### 3. Run the Oracle integration test
 
-In an isolated test environment supply `DEZHBAN_TEST_DB_URL` and both **test** passwords using the names above. Use a dedicated PDB with the accounts and grants already provisioned. The test runs the real master changelog twice and persists the baseline tag. It does not clean or drop the schema. The explicit Maven profile fails if the test service is missing.
+In an isolated test environment supply `DEZHBAN_TEST_DB_URL` and both **test** passwords using the names above. Use a dedicated PDB with the accounts and grants already provisioned. The suite applies the master changelog multiple times, checks account privileges and exercises application transactions including competing inserts. It commits synthetic accounts and never drops the schema. Use only a disposable test PDB. The explicit Maven profile fails if the test service is missing.
 
 ```sh
 mvn -Poracle-it clean verify
@@ -72,7 +75,7 @@ See `dezhban-server/target/surefire-reports` and `dezhban-server/target/failsafe
 | Phases | Focus |
 |---|---|
 | 01–03 | Boot and persistence, identity, Spring Security filter chains |
-| 04–08 | Authenticator lifecycle, passwords, HTTP sessions, WebAuthn and Sokan hardware login |
+| 04–08 | Authenticator lifecycle, passwords, HTTP sessions, Mofatesh enrollment (06A), WebAuthn and Sokan hardware login |
 | 09–10 | Effective permissions, scope rules and client registration |
 | 11–16 | Authorization Server, PKCE, grant persistence, revocation, resource servers, consent and refresh |
 | 17–19 | Administration, operational hardening and OpenID Connect |

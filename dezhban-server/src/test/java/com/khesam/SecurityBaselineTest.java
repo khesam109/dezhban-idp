@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:runtime",
         "spring.datasource.password=",
+        "spring.jpa.hibernate.ddl-auto=none",
         "spring.datasource.hikari.connection-init-sql=",
         "spring.profiles.active=test"
 })
