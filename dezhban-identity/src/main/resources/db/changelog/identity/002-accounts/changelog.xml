@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="002-end-user-seq" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/01-end-user-seq.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/01-end-user-seq.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="002-user-contact-seq" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/02-user-contact-seq.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/02-user-contact-seq.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="002-end-user" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/03-end-user.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/03-end-user.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="002-profile" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/04-profile.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/04-profile.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="002-contact" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/05-contact.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/05-contact.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="002-account-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/06-account-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/06-account-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="002-profile-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/07-profile-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/07-profile-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="002-contact-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/08-contact-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/08-contact-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="002-primary-contact-index" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/09-primary-contact-index.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/09-primary-contact-index.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="002-grant-end-user-seq" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/10-grant-end-user-seq.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/10-grant-end-user-seq.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="002-grant-user-contact-seq" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/11-grant-user-contact-seq.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/11-grant-user-contact-seq.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="002-grant-end-user" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/12-grant-end-user.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/12-grant-end-user.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="002-grant-user-profile" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/13-grant-user-profile.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/13-grant-user-profile.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="002-grant-user-contact" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/14-grant-user-contact.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/14-grant-user-contact.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
