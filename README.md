@@ -1,9 +1,11 @@
 # Dezhban
 
-A Java reference implementation of an authorization server, built one phase at a time. **Phase 02 adds identity, profiles and contact management.** The identity APIs are internal Java contracts. All HTTP requests are still denied. Passwords, WebAuthn, Mofatesh enrollment and OAuth endpoints are scheduled for later phases.
+A Java reference implementation of an authorization server, built one phase at a time. **Phase 03 explores Spring Security's servlet filter chains.** The running application still denies HTTP access. Identity and profile management remain internal Java contracts. Production login, Mofatesh enrollment and OAuth endpoints come in later phases.
 
 ## Start here
 
+- [Phase 03 guided security lab, test commands and debugger walkthroughs](docs/phases/03-security.md)
+- [Production security policy](dezhban-server/src/main/java/com/khesam/server/config/SecurityConfiguration.java) and [embedded container tests](dezhban-server/src/test/java/com/khesam/SecurityBaselineTest.java)
 - [Phase 02 identity model, transactions and exercises](docs/phases/02-identity.md)
 - [Identity Java contracts](dezhban-identity/src/main/java/com/khesam/identity/api)
 - [Phase 02 Oracle SQL, rollbacks and XML changelog](dezhban-identity/src/main/resources/db/changelog/identity/002-accounts)
@@ -22,6 +24,16 @@ mvn clean verify
 ```
 
 The default tests need no database service. They check identity policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and schema validation is disabled only in the two H2 tests. Oracle integration tests validate the actual mappings. Only the server JAR is executable.
+
+## Learn Spring Security without Oracle
+
+Start with the [Phase 03 lab](docs/phases/03-security.md). The [13 experiments](dezhban-server/src/test/java/com/khesam/server/config/SecurityLabTest.java) run in an isolated test context. Five additional tests exercise the production configuration. The example endpoints and Basic credentials exist only in test sources. This phase changes no tables, grants or Liquibase files.
+
+1. [Trace the servlet filters](docs/security/01-servlet-filters.md) from Boot registration to MVC.
+2. [Predict which chain and rule win](docs/security/02-chain-selection.md) when paths overlap.
+3. [Follow a principal across requests](docs/security/03-security-context.md) and inspect session persistence.
+4. [Explain a redirect, a challenge and a denial](docs/security/04-decisions.md) using the call stack.
+5. [Diagnose two identical 403 responses](docs/security/05-csrf.md) with different security failures.
 
 ## Connect to Oracle 19c
 
