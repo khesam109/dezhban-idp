@@ -11,4 +11,5 @@
         <tagDatabase tag="phase-01-foundation"/>
     </changeSet>
     <include file="db/changelog/identity/002-accounts/changelog.xml"/>
+    <include file="db/changelog/authentication/004-authenticators/changelog.xml"/>
 </databaseChangeLog>

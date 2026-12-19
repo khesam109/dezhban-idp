@@ -1,9 +1,11 @@
 # Dezhban
 
-A Java reference implementation of an authorization server, built one phase at a time. **Phase 03 explores Spring Security's servlet filter chains.** The running application still denies HTTP access. Identity and profile management remain internal Java contracts. Production login, Mofatesh enrollment and OAuth endpoints come in later phases.
+A Java reference implementation of an authorization server, built one phase at a time. **Phase 04 adds the Oracle authenticator registry and lifecycle rules.** Identity and authenticator management remain internal Java contracts. HTTP access stays closed. Credential storage, login, Mofatesh enrollment and OAuth endpoints come in later phases.
 
 ## Start here
 
+- [Phase 04 registry design, transaction walkthrough and race tests](docs/phases/04-authenticators.md)
+- [Authenticator management API](dezhban-authentication/src/main/java/com/khesam/authentication/api/Authenticators.java) and [Oracle SQL, rollback files and XML changelog](dezhban-authentication/src/main/resources/db/changelog/authentication/004-authenticators)
 - [Phase 03 guided security lab, test commands and debugger walkthroughs](docs/phases/03-security.md)
 - [Production security policy](dezhban-server/src/main/java/com/khesam/server/config/SecurityConfiguration.java) and [embedded container tests](dezhban-server/src/test/java/com/khesam/SecurityBaselineTest.java)
 - [Phase 02 identity model, transactions and exercises](docs/phases/02-identity.md)
@@ -23,7 +25,17 @@ mvn --version
 mvn clean verify
 ```
 
-The default tests need no database service. They check identity policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and schema validation is disabled only in the two H2 tests. Oracle integration tests validate the actual mappings. Only the server JAR is executable.
+The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and schema validation is disabled only in the two H2 tests. Oracle integration tests validate the actual mappings. Only the server JAR is executable.
+
+## Study the authenticator lifecycle
+
+Run the 15 method and transition cases without a database.
+
+```sh
+mvn -pl dezhban-authentication -am test -Dtest=AuthenticatorPolicyTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+Follow [the walkthrough](docs/phases/04-authenticators.md) into [the Oracle tests](dezhban-server/src/test/java/com/khesam/authentication/application/OracleAuthenticatorIT.java) to see why a disabled password still occupies its slot, how a failed replacement rolls back the account cutoff and how a concurrent revocation wins against a stale reactivation. The test suite simulates credential binding. No credential providers or sign-in paths are enabled.
 
 ## Learn Spring Security without Oracle
 
@@ -37,7 +49,7 @@ Start with the [Phase 03 lab](docs/phases/03-security.md). The [13 experiments](
 
 ## Connect to Oracle 19c
 
-Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. For a fresh installation run [Phase 01 grants](db/oracle/phase-01-grants.sql) and [Phase 02 grants](db/oracle/phase-02-grants.sql) in the intended PDB as the DBA. For an upgrade, the second file adds CREATE SEQUENCE to the owner. Then run the migrator. Liquibase applies the schema, constraints, indexes and runtime grants in dependency order.
+Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. For a fresh installation run [Phase 01 grants](db/oracle/phase-01-grants.sql) and [Phase 02 grants](db/oracle/phase-02-grants.sql) in the intended PDB as the DBA. For a Phase 01 upgrade, the second file adds CREATE SEQUENCE to the owner. Phase 04 needs no additional DBA grants once Phase 02 is installed. Run the migrator before starting the upgraded server. Liquibase applies the schema, constraints, indexes and runtime grants in dependency order.
 
 Provide values via a secret manager or the process environment. Never commit credentials, put passwords in JDBC URLs or pass them as command-line arguments. For a remote service use the DBA-approved encrypted JDBC Thin connection, server identity verification and trust configuration. Do not use a production database for tests.
 
@@ -74,7 +86,7 @@ Expect **403 Forbidden**. There is no login page or generated password. A 403 ve
 
 ### 3. Run the Oracle integration test
 
-In an isolated test environment supply `DEZHBAN_TEST_DB_URL` and both **test** passwords using the names above. Use a dedicated PDB with the accounts and grants already provisioned. The suite applies the master changelog multiple times, checks account privileges and exercises application transactions including competing inserts. It commits synthetic accounts and never drops the schema. Use only a disposable test PDB. The explicit Maven profile fails if the test service is missing.
+In an isolated test environment supply `DEZHBAN_TEST_DB_URL` and both **test** passwords using the names above. Use a dedicated PDB with the accounts and grants already provisioned. The suite applies the master changelog multiple times, checks account privileges and exercises application transactions including competing inserts. It commits synthetic accounts and authenticator rows and never drops the schema. Use only a disposable test PDB. The explicit Maven profile fails if the test service is missing.
 
 ```sh
 mvn -Poracle-it clean verify
