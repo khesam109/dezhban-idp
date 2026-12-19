@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="004-authenticator-seq" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/01-authenticator-seq.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/01-authenticator-seq.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="004-authenticator" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/02-authenticator.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/02-authenticator.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="004-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/03-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/03-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="004-owner-index" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/04-owner-index.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/04-owner-index.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="004-password-index" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/05-password-index.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/05-password-index.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="004-grant-seq" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/06-grant-seq.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/06-grant-seq.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="004-grant-authenticator" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/07-grant-authenticator.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/07-grant-authenticator.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

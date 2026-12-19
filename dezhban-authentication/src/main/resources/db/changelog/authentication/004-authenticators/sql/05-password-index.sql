@@ -1,0 +1,4 @@
+-- Disabled passwords retain the slot. Oracle omits null keys for other rows.
+CREATE UNIQUE INDEX DEZHBAN.AUTHENTICATOR_PASSWORD_UK ON DEZHBAN.AUTHENTICATOR (
+    CASE WHEN METHOD = 'PASSWORD' AND STATUS IN ('ACTIVE', 'DISABLED') THEN USER_ID END
+);
