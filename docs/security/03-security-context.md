@@ -1,0 +1,36 @@
+# 03.3 · Where does the principal live?
+
+[Phase 03](../phases/03-security.md) · [Previous · Matching](02-chain-selection.md) · [Next · Decisions](04-decisions.md)
+
+[Run two requests on one thread](../../dezhban-server/src/test/java/com/khesam/server/config/SecurityLabTest.java#L100). Inside the controller the first principal is Sam. Back in the test the authentication is null. A second request sees `anonymousUser`. That is the behavior we want when a servlet worker can serve unrelated people.
+
+## Four objects with different lifetimes
+
+| Object | Question it answers | Observe it |
+|---|---|---|
+| `Authentication` | Which credentials are being offered, or which principal and authorities have been accepted? | Compare `authRequest` and `authResult` in [BasicAuthenticationFilter](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/authentication/www/BasicAuthenticationFilter.java#L204). |
+| `SecurityContext` | Which authentication is currently associated with this execution? | [The controller](../../dezhban-server/src/test/java/com/khesam/server/config/LabController.java#L18) reads the context and its authentication. |
+| `SecurityContextHolder` | Where can synchronous code find that context? | Its [default strategy](https://github.com/spring-projects/spring-security/blob/7.2.0/core/src/main/java/org/springframework/security/core/context/SecurityContextHolder.java#L90) uses a thread-local. Arbitrary executor threads need deliberate propagation. |
+| `SecurityContextRepository` | Where can a context be loaded from and saved to? | Compare [request attributes](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/authentication/www/BasicAuthenticationFilter.java#L117) with [session lookup](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/context/HttpSessionSecurityContextRepository.java#L145). |
+
+[SecurityContextHolderFilter](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/context/SecurityContextHolderFilter.java#L79) installs a supplier. A downstream component can defer the lookup until identity matters. Even a debugger evaluation of `getContext()` can trigger that lookup. Inspect the supplier first. Follow the `finally` block when the chain unwinds. Clearing the holder prevents leakage to the next task on this worker. It leaves any separately persisted session context intact.
+
+## Follow real credential verification once
+
+Run [the Basic exercise](../../dezhban-server/src/test/java/com/khesam/server/config/SecurityLabTest.java#L83) with breakpoints at these boundaries.
+
+1. [BasicAuthenticationFilter](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/authentication/www/BasicAuthenticationFilter.java#L191) converts the header into an authentication request. The test creates a Basic header. Base64 provides no confidentiality. This lab runs inside MockMvc.
+2. [ProviderManager](https://github.com/spring-projects/spring-security/blob/7.2.0/core/src/main/java/org/springframework/security/authentication/ProviderManager.java#L166) delegates to a supporting provider. [DaoAuthenticationProvider](https://github.com/spring-projects/spring-security/blob/7.2.0/core/src/main/java/org/springframework/security/authentication/dao/DaoAuthenticationProvider.java#L89) uses a password encoder to verify the submitted password against the encoded value from [the in-memory reader](../../dezhban-server/src/test/java/com/khesam/server/config/SecurityLab.java#L41). Inspect the principal type and authorities without logging credentials.
+3. The filter installs the successful result in a fresh context and [saves it](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/authentication/www/BasicAuthenticationFilter.java#L229). Check the repository's concrete type. Its request attributes can serve another dispatch of this same request. The next GET reuses the HTTP session, omits the header and returns 401.
+
+Compare this with [the explicit save exercise](../../dezhban-server/src/test/java/com/khesam/server/config/SecurityLabTest.java#L109). The test constructs a trusted result directly, saves it through `HttpSessionSecurityContextRepository` and passes that session into the next GET. This time the caller gets 200. A different session gets redirected. Manufacturing an authenticated result is appropriate here because the experiment isolates persistence. Accepting a caller's assertion that authentication succeeded would defeat the provider's job.
+
+Spring Security's [explicit save setting](https://github.com/spring-projects/spring-security/blob/7.2.0/config/src/main/java/org/springframework/security/config/annotation/web/configurers/SecurityContextConfigurer.java#L70) is important when writing a custom authentication mechanism. Assigning the holder alone gives no cross-request guarantee. Phase 06 must coordinate the session strategy, fixation protection, repository save and success response. The lab tests only the persistence boundary.
+
+## The anonymous surprise
+
+[Read the two assertions together](../../dezhban-server/src/test/java/com/khesam/server/config/SecurityLabTest.java#L93). The public endpoint reports `AnonymousAuthenticationToken/anonymousUser/true`. [AnonymousAuthenticationFilter](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/authentication/AnonymousAuthenticationFilter.java#L96) supplies a conventional token when there is no existing authentication. Spring can trust that token to represent **anonymous** access. The [authenticated rule](https://github.com/spring-projects/spring-security/blob/7.2.0/core/src/main/java/org/springframework/security/authorization/AuthenticatedAuthorizationManager.java#L116) also consults the [trust resolver](https://github.com/spring-projects/spring-security/blob/7.2.0/core/src/main/java/org/springframework/security/authentication/AuthenticationTrustResolver.java#L85), which excludes anonymous identities. The protected endpoint therefore redirects.
+
+For Dezhban, the boolean flag alone cannot establish the account population or the method used. A valid mobile session must never suffice for Sokan hardware login. Verified authentication evidence and client policy will matter even when the principal is already known.
+
+**Framework reading** · [Authentication architecture](https://github.com/spring-projects/spring-security/blob/7.2.0/docs/modules/ROOT/pages/servlet/authentication/architecture.adoc) · [Anonymous authentication](https://github.com/spring-projects/spring-security/blob/7.2.0/docs/modules/ROOT/pages/servlet/authentication/anonymous.adoc) · [Session management](https://github.com/spring-projects/spring-security/blob/7.2.0/docs/modules/ROOT/pages/servlet/authentication/session-management.adoc) · [MockMvc authentication](https://github.com/spring-projects/spring-security/blob/7.2.0/docs/modules/ROOT/pages/servlet/test/mockmvc/authentication.adoc)
