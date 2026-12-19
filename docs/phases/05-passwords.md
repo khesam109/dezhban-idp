@@ -4,7 +4,16 @@
 
 A mobile account may sign in with a password or WebAuthn. A Sokan account requires a hardware token. This proposal adds storage for the mobile password verifier. It preserves [Phase 04's registration and invalidation rules](04-authenticators.md). No login route, session, password recovery flow or Mofatesh handoff is introduced by this design.
 
-## One new table and one parent key
+## Revised scope and review order
+
+| Review | Decision |
+|---|---|
+| Phase 05 · This document | PASSWORD_CREDENTIAL and the shared parent key. New password writes use Argon2id. Imported passwords retain the tested source representation until the first successful password login. |
+| Phase 05 · [Lockout and attempt history](05-login-protection.md) | Add LOGIN_GUARD and LOGIN_ATTEMPT. Commit guard decisions, verifier upgrades and audit outcomes together before reporting success or authentication failure. |
+| Phase 05 · [Keycloak compatibility](05-keycloak.md) | Approve versioned, verification-only readers and the silent upgrade contract. Enable individual profiles only after source inventory and compatibility testing. |
+| Proposed Phase 05A · [Offline migration and cutover](05-keycloak.md) | Separate branch and database approval for migration mapping and reconciliation. Rehearse before switching authenticators in production. |
+
+## Password credential and parent key
 
 ```mermaid
 erDiagram
@@ -33,11 +42,14 @@ The diagram abbreviates timestamps. The table below gives the exact DDL order an
 | PASSWORD_CREDENTIAL column | Oracle type | Required | Purpose |
 |---|---|---|---|
 | AUTHENTICATOR_ID | NUMBER(19,0) | Yes | Shared primary key, immutable and issued by the registry. No child sequence. |
-| CREATED_AT | TIMESTAMP(6) WITH TIME ZONE | Yes | When this password was set, unchanged by rehashing. |
+| CREATED_AT | TIMESTAMP(6) WITH TIME ZONE | Yes | When this row was created in Dezhban, unchanged by rehashing. |
 | MODIFIED_AT | TIMESTAMP(6) WITH TIME ZONE | No | Empty initially. Last verifier upgrade, at or after creation. |
 | VERSION | NUMBER(19,0) | Yes | Starts at zero. Range 0 through 9223372036854775807. Protects concurrent verifier updates. |
 | METHOD | VARCHAR2(30 CHAR) | Yes | Immutable discriminator constrained to PASSWORD. |
-| PASSWORD_HASH | VARCHAR2(512 BYTE) | Yes | Complete ASCII encoder output including identifier, parameters, salt and derived value. Reject blank values. |
+| PASSWORD_SET_AT | TIMESTAMP(6) WITH TIME ZONE | Conditional | Required by the service on native creation. For imported passwords use a trustworthy source password-set time or leave it unknown. Rehashing preserves it. |
+| PASSWORD_HASH | VARCHAR2(512 BYTE) | Yes | Complete versioned ASCII verifier including identifier, bounded parameters, salt and derived value. Reject blank or oversized values. |
+
+**Migration amendment.** A credential imported today may have been set years ago. Keeping PASSWORD_SET_AT separate prevents migration or rehashing from resetting password age. A source row creation timestamp is usable only if the deployed version and data establish its semantics. Keep both timestamps immutable. Unknown age must not bypass an existing expiry or required-change policy.
 
 A one-to-one child isolates sensitive data from registry listing and management queries. It also lets the registry keep lifecycle history after the secret material is removed. No USER_ID, username, national ID, account status or second copy of the password lifecycle belongs here.
 
@@ -72,11 +84,11 @@ A mobile user starts login while an administrator revokes the password. Reading 
 
 Recommend an explicit allowlist in [DelegatingPasswordEncoder](https://github.com/spring-projects/spring-security/blob/7.2.0/crypto/src/main/java/org/springframework/security/crypto/password/DelegatingPasswordEncoder.java), initially writing **Argon2id** with a versioned encoder identifier. Spring Security 7.2.0's [Argon2 implementation](https://github.com/spring-projects/spring-security/blob/7.2.0/crypto/src/main/java/org/springframework/security/crypto/argon2/Argon2PasswordEncoder.java#L116) uses Bouncy Castle. Its [encoded representation](https://github.com/spring-projects/spring-security/blob/7.2.0/crypto/src/main/java/org/springframework/security/crypto/argon2/Argon2EncodingUtils.java) carries the salt and work parameters. Separate salt and algorithm columns would create multiple sources of truth. Size the column for complete encodings and reject unsupported identifiers and invalid parameter ranges before expensive work. Validate length against every approved format. Select the actual cost after measuring latency and concurrent memory use on deployment hardware.
 
-The [Spring Security password storage guide](https://github.com/spring-projects/spring-security/blob/7.2.0/docs/modules/ROOT/pages/features/authentication/password-storage.adoc) explains adaptive hashing and format migration. Keep raw passwords and encoded verifiers out of logs, shared account views, session principals and OAuth data. Treat access to the verifier table and backups as sensitive. Login throttling is a separate requirement before exposing a public endpoint. Frequent failed attempts should not contend on this versioned row. This phase proposes no failure counters, lockout table, forced expiry, recovery tokens or password history.
+The [Spring Security password storage guide](https://github.com/spring-projects/spring-security/blob/7.2.0/docs/modules/ROOT/pages/features/authentication/password-storage.adoc) explains adaptive hashing and format migration. Keep raw passwords and encoded verifiers out of logs, shared account views, session principals and OAuth data. Treat access to the verifier table and backups as sensitive. [Login protection](05-login-protection.md) tracks failures in a separate per-account, per-method guard. Failed attempts never change the verifier version. Login attempt history records security decisions and contains no password history. Mandatory expiry and password reuse rules still require a business decision. Preserve source restrictions during migration.
 
 ## Migration and privilege boundaries
 
-The [XML master](../../dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml) would append a Phase 05 authentication changelog after 004. Keep the applied Phase 04 changesets unchanged. The dependency order is the parent unique constraint, child table, child constraints and runtime grants. Separate Oracle SQL files and XML changesets would carry the forward and rollback operations.
+The [XML master](../../dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml) would append a Phase 05 authentication changelog after 004. Keep the applied Phase 04 changesets unchanged. The dependency order is the parent unique constraint, password child and constraints, LOGIN_GUARD and LOGIN_ATTEMPT with their constraints and indexes, then runtime grants. Guard and audit grants follow the [separate protection design](05-login-protection.md). Separate Oracle SQL files and XML changesets would carry the forward and rollback operations.
 
 - **Preflight** · Identify any non-revoked PASSWORD registrations without credentials, including synthetic Phase 04 fixtures. They occupy the unique slot. Use a fresh test PDB for synthetic data. For actual affected accounts require authorized remediation. Never create a default hash or implicitly enable enrollment.
 - **Runtime** · DEZHBAN_APP needs SELECT, INSERT and DELETE on PASSWORD_CREDENTIAL, plus UPDATE restricted to PASSWORD_HASH, MODIFIED_AT and VERSION. DELETE is specific to the verifier table. The registry keeps its existing no-delete policy. No additional DBA system privileges are proposed.
@@ -90,3 +102,6 @@ The [XML master](../../dezhban-server/src/main/resources/db/changelog/db.changel
 4. Revocation through either management or replacement removes the old verifier and preserves registry history.
 5. A hash upgrade keeps the original password creation time and cutoff. A stale upgrade cannot undo revocation.
 6. A missing child, disabled registration, suspended account or unrecognized encoding can never produce a successful password authentication.
+7. An eligible imported password works unchanged. Successful verification replaces its legacy encoding once, with no change to password age, registration or cutoff. A failed or blocked login cannot upgrade a verifier.
+8. Counter changes and attempt history survive ordinary authentication failures. A locked password leaves a valid mobile passkey available. The final eligibility check handles concurrent decisions.
+9. No import can bypass identity assurance, relax source restrictions or replace a more recent Dezhban credential.

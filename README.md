@@ -4,6 +4,7 @@ A Java reference implementation of an authorization server, built one phase at a
 
 ## Start here
 
+- Phase 05 design under review · [Passwords](docs/phases/05-passwords.md), [login protection](docs/phases/05-login-protection.md) and [Keycloak migration](docs/phases/05-keycloak.md). No Phase 05 changes are active.
 - [Phase 04 registry design, transaction walkthrough and race tests](docs/phases/04-authenticators.md)
 - [Authenticator management API](dezhban-authentication/src/main/java/com/khesam/authentication/api/Authenticators.java) and [Oracle SQL, rollback files and XML changelog](dezhban-authentication/src/main/resources/db/changelog/authentication/004-authenticators)
 - [Phase 03 guided security lab, test commands and debugger walkthroughs](docs/phases/03-security.md)
@@ -99,7 +100,11 @@ See `dezhban-server/target/surefire-reports` and `dezhban-server/target/failsafe
 | Phases | Focus |
 |---|---|
 | 01–03 | Boot and persistence, identity, Spring Security filter chains |
-| 04–08 | Authenticator lifecycle, passwords, HTTP sessions, Mofatesh enrollment (06A), WebAuthn and Sokan hardware login |
+| 04 | Authenticator registry and lifecycle |
+| 05 · proposed | Password credentials, Keycloak-compatible verification, silent upgrades, temporary lockout and login attempt history |
+| 05A · proposed | Offline Keycloak migration, identity reconciliation, rehearsal and cutover planning |
+| 06–06A | HTTP sessions, browser login protection, correlation with sign-in outcomes and Mofatesh enrollment |
+| 07–08 | WebAuthn and Sokan hardware login with shared attempt history and method-specific controls |
 | 09–10 | Effective permissions, scope rules and client registration |
 | 11–16 | Authorization Server, PKCE, grant persistence, revocation, resource servers, consent and refresh |
 | 17–19 | Administration, operational hardening and OpenID Connect |
