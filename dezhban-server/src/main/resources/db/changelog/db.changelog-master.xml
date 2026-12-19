@@ -12,4 +12,5 @@
     </changeSet>
     <include file="db/changelog/identity/002-accounts/changelog.xml"/>
     <include file="db/changelog/authentication/004-authenticators/changelog.xml"/>
+    <include file="db/changelog/authentication/005-passwords/changelog.xml"/>
 </databaseChangeLog>

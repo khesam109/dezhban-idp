@@ -221,7 +221,10 @@ class OracleAuthenticatorIT {
     }
 
     private AuthenticatorView register(AccountView user, AuthenticatorMethod method) {
-        // Simulated credential binding in the isolated test PDB only. No user can log in.
+        if (method == PASSWORD) {
+            return runtime.getBean(Passwords.class).enroll(user.id(), reload(user).version(), "synthetic test password");
+        }
+        // Only the future passkey and hardware bindings are simulated.
         return service.register(user.id(), method, row -> true);
     }
 

@@ -1,10 +1,10 @@
-# Phase 05 · Password credential database review
+# Phase 05 · Password credential storage
 
-**Proposed for approval** · Oracle 19c · DEZHBAN · dezhban-authentication
+[Phase 05 walkthrough](05-walkthrough.md) · Oracle 19c · DEZHBAN · dezhban-authentication
 
-A mobile account may sign in with a password or WebAuthn. A Sokan account requires a hardware token. This proposal adds storage for the mobile password verifier. It preserves [Phase 04's registration and invalidation rules](04-authenticators.md). No login route, session, password recovery flow or Mofatesh handoff is introduced by this design.
+A mobile account may sign in with a password or WebAuthn. A Sokan account requires a hardware token. This phase adds storage for the mobile password verifier. It preserves [Phase 04's registration and invalidation rules](04-authenticators.md). No login route, session, password recovery flow or Mofatesh handoff is introduced by this design.
 
-## Revised scope and review order
+## Scope and reading order
 
 | Review | Decision |
 |---|---|
@@ -33,6 +33,7 @@ erDiagram
         TIMESTAMP MODIFIED_AT
         NUMBER VERSION
         VARCHAR2 METHOD FK
+        TIMESTAMP PASSWORD_SET_AT
         VARCHAR2 PASSWORD_HASH
     }
 ```
@@ -59,7 +60,7 @@ A foreign key to ID alone would accept a password attached to a passkey. Require
 
 The [existing population constraint](../../dezhban-authentication/src/main/resources/db/changelog/authentication/004-authenticators/sql/03-constraints.sql) then rules out Sokan owners. The [existing conditional index](../../dezhban-authentication/src/main/resources/db/changelog/authentication/004-authenticators/sql/05-password-index.sql) already limits a mobile account to one ACTIVE or DISABLED password. The child primary key prevents two verifiers per registration. The normal access path finds the account and its password registration first, then probes the child primary key. Avoid indexing the hash. Keep the table unpartitioned.
 
-**The reverse direction matters.** A foreign key cannot guarantee that every ACTIVE password parent has a child. Registration must persist both in the [same transaction](../../dezhban-authentication/src/main/java/com/khesam/authentication/application/AuthenticatorService.java#L46). Missing, unsupported or malformed verifiers must fail closed. A password registration without a child must never be interpreted as permission to set a new password.
+**The reverse direction matters.** A foreign key cannot guarantee that every ACTIVE password parent has a child. Registration must persist both in the [same transaction](../../dezhban-authentication/src/main/java/com/khesam/authentication/application/AuthenticatorService.java#L49). Missing, unsupported or malformed verifiers must fail closed. A password registration without a child must never be interpreted as permission to set a new password.
 
 ## Which data survives each operation?
 
@@ -74,11 +75,11 @@ The [existing population constraint](../../dezhban-authentication/src/main/resou
 
 **Retention recommendation.** Preserve evidence that a password was revoked without retaining its obsolete hash. This choice precludes comparison against an arbitrary history of previous passwords. No password history requirement has been specified. If a compliance policy requires one, decide its depth, access and retention separately before adoption. Logical deletion does not erase old backup or redo copies.
 
-The [general revoke operation](../../dezhban-authentication/src/main/java/com/khesam/authentication/application/AuthenticatorService.java#L89) must participate in verifier cleanup. Restricting cleanup to the password-change path would leave a verifier behind after an administrative revocation. The lifecycle service owns this invariant for trusted writers. Manual status updates outside that service would bypass both cleanup and account invalidation.
+The [general revoke operation](../../dezhban-authentication/src/main/java/com/khesam/authentication/application/AuthenticatorService.java#L96) must participate in verifier cleanup. Restricting cleanup to the password-change path would leave a verifier behind after an administrative revocation. The lifecycle service owns this invariant for trusted writers. Manual status updates outside that service would bypass both cleanup and account invalidation.
 
 ### A race worth reviewing
 
-A mobile user starts login while an administrator revokes the password. Reading an ACTIVE row and successfully matching its old hash is insufficient. The expensive password check should occur outside a transaction holding write locks. Before accepting the result, recheck the account, its cutoff, the same registration ID, status and versions in a short transaction. Use a consistent account, registration, credential lock order for conflicting writes. If eligibility changed, discard the stale result. A concurrent upgrade must never recreate a deleted credential or write to a replacement registration. Later session guards must also respect the original evidence time.
+A mobile user starts login while an administrator revokes the password. Reading an ACTIVE row and successfully matching its old hash is insufficient. The expensive password check should occur outside a transaction holding write locks. Before accepting the result, recheck the account, its cutoff, the same registration ID, status and versions in a short transaction. Use a consistent account, guard, registration, credential lock order for conflicting writes. If eligibility changed, discard the stale result. A concurrent upgrade must never recreate a deleted credential or write to a replacement registration. Later session guards must also respect the original evidence time.
 
 ## Verifier format and protection
 
@@ -88,13 +89,13 @@ The [Spring Security password storage guide](https://github.com/spring-projects/
 
 ## Migration and privilege boundaries
 
-The [XML master](../../dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml) would append a Phase 05 authentication changelog after 004. Keep the applied Phase 04 changesets unchanged. The dependency order is the parent unique constraint, password child and constraints, LOGIN_GUARD and LOGIN_ATTEMPT with their constraints and indexes, then runtime grants. Guard and audit grants follow the [separate protection design](05-login-protection.md). Separate Oracle SQL files and XML changesets would carry the forward and rollback operations.
+The [XML master](../../dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml) appends the [Phase 05 changelog](../../dezhban-authentication/src/main/resources/db/changelog/authentication/005-passwords/changelog.xml) after 004. Keep the applied Phase 04 changesets unchanged. The dependency order is the parent unique constraint, password child and constraints, LOGIN_GUARD and LOGIN_ATTEMPT with their constraints and indexes, then runtime grants. Guard and audit grants follow the [separate protection design](05-login-protection.md). Separate Oracle SQL files and XML changesets carry the forward and rollback operations.
 
 - **Preflight** · Identify any non-revoked PASSWORD registrations without credentials, including synthetic Phase 04 fixtures. They occupy the unique slot. Use a fresh test PDB for synthetic data. For actual affected accounts require authorized remediation. Never create a default hash or implicitly enable enrollment.
 - **Runtime** · DEZHBAN_APP needs SELECT, INSERT and DELETE on PASSWORD_CREDENTIAL, plus UPDATE restricted to PASSWORD_HASH, MODIFIED_AT and VERSION. DELETE is specific to the verifier table. The registry keeps its existing no-delete policy. No additional DBA system privileges are proposed.
 - **Recovery** · On an empty installation undo grants, child constraints and table before removing the parent key. Preserve that key if other credential tables depend on it. On a populated installation, dropping the table would destroy the ability to verify passwords. Prefer a forward correction.
 
-## Approval criteria
+## Acceptance criteria
 
 1. Oracle rejects a verifier for a hardware token, passkey, nonexistent owner or duplicate registration.
 2. The same person can hold mobile and Sokan accounts without sharing a verifier.

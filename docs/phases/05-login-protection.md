@@ -1,6 +1,6 @@
 # Phase 05 · Lockout and login attempt history
 
-[Password schema review](05-passwords.md) · [Keycloak compatibility](05-keycloak.md) · **Proposed for approval**
+[Password schema review](05-passwords.md) · [Keycloak compatibility](05-keycloak.md) · [Phase 05 walkthrough](05-walkthrough.md)
 
 ## Placement
 
@@ -17,7 +17,7 @@
 
 Two workloads drive the split. An authentication decision needs one small row it can lock briefly. An investigation needs chronological records, including attempts where no account was found. Counting audit rows for each login would couple security decisions to purge schedules, make races harder to resolve and grow more expensive with traffic.
 
-## Proposed Oracle model
+## Oracle model
 
 ```mermaid
 erDiagram
@@ -74,7 +74,7 @@ Derive ownership from the selected registration, never from caller-supplied IDs.
 
 Record one outcome per admitted authentication submission, including unknown usernames, blocked attempts and internal errors. Session creation and OAuth grants are separate outcomes, linked later by a server-generated correlation ID. Do not double count Spring events, internal provider retries or browser redirects. Requests rejected before admission belong to ingress security logs. Keep unknown account keys null. Exclude raw usernames and national IDs, password material, request bodies, session IDs, tokens, arbitrary exception messages and untrusted forwarding headers. Return generic client errors and use bounded dummy verification and timing tests to reduce account disclosure.
 
-Grant the runtime INSERT only on history. Use a restricted audit reader and separate purge authority. Propose a **90-day** initial online retention window subject to privacy and legal approval, with bounded cleanup and legal holds. Pseudonyms are still sensitive. For tamper evidence export to a separately controlled audit sink. Database append-only grants alone cannot constrain the schema owner.
+The runtime has INSERT only on history. Use a restricted audit reader and separate purge authority. Plan for a **90-day** initial online retention window subject to privacy and legal approval, with bounded cleanup and legal holds. Pseudonyms are still sensitive. For tamper evidence export to a separately controlled audit sink. Database append-only grants alone cannot constrain the schema owner.
 
 ## Which client initiated this login?
 

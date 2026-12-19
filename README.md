@@ -1,10 +1,10 @@
 # Dezhban
 
-A Java reference implementation of an authorization server, built one phase at a time. **Phase 04 adds the Oracle authenticator registry and lifecycle rules.** Identity and authenticator management remain internal Java contracts. HTTP access stays closed. Credential storage, login, Mofatesh enrollment and OAuth endpoints come in later phases.
+A Java reference implementation of an authorization server, built one phase at a time. **Phase 05 adds mobile password authentication, silent Keycloak 24 verifier upgrades, temporary lockout and login history.** The provider is available inside the application. HTTP remains closed until the browser flow is designed. Phase 05A owns the offline import.
 
 ## Start here
 
-- Phase 05 design under review · [Passwords](docs/phases/05-passwords.md), [login protection](docs/phases/05-login-protection.md) and [Keycloak migration](docs/phases/05-keycloak.md). No Phase 05 changes are active.
+- [Phase 05 hands-on guide](docs/phases/05-walkthrough.md) · [Passwords](docs/phases/05-passwords.md), [login protection](docs/phases/05-login-protection.md) and [Keycloak migration](docs/phases/05-keycloak.md).
 - [Phase 04 registry design, transaction walkthrough and race tests](docs/phases/04-authenticators.md)
 - [Authenticator management API](dezhban-authentication/src/main/java/com/khesam/authentication/api/Authenticators.java) and [Oracle SQL, rollback files and XML changelog](dezhban-authentication/src/main/resources/db/changelog/authentication/004-authenticators)
 - [Phase 03 guided security lab, test commands and debugger walkthroughs](docs/phases/03-security.md)
@@ -28,6 +28,16 @@ mvn clean verify
 
 The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and schema validation is disabled only in the two H2 tests. Oracle integration tests validate the actual mappings. Only the server JAR is executable.
 
+## Trace a password login
+
+Run the [encoder and lockout tests](dezhban-authentication/src/test/java/com/khesam/authentication) with synthetic credentials and no database.
+
+```sh
+mvn -pl dezhban-authentication -am test -Dtest='PasswordHashesTest,FailureWindowTest' -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+The [Phase 05 guide](docs/phases/05-walkthrough.md) links the provider, application transactions, Oracle migrations and concurrent login tests. It explains how the first successful password login upgrades a Keycloak verifier, why failed guesses survive a caller rollback and how a concurrent revocation defeats an otherwise correct password.
+
 ## Study the authenticator lifecycle
 
 Run the 15 method and transition cases without a database.
@@ -36,7 +46,7 @@ Run the 15 method and transition cases without a database.
 mvn -pl dezhban-authentication -am test -Dtest=AuthenticatorPolicyTest -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
-Follow [the walkthrough](docs/phases/04-authenticators.md) into [the Oracle tests](dezhban-server/src/test/java/com/khesam/authentication/application/OracleAuthenticatorIT.java) to see why a disabled password still occupies its slot, how a failed replacement rolls back the account cutoff and how a concurrent revocation wins against a stale reactivation. The test suite simulates credential binding. No credential providers or sign-in paths are enabled.
+Follow [the walkthrough](docs/phases/04-authenticators.md) into [the Oracle tests](dezhban-server/src/test/java/com/khesam/authentication/application/OracleAuthenticatorIT.java) to see why a disabled password still occupies its slot, how a failed replacement rolls back the account cutoff and how a concurrent revocation wins against a stale reactivation. The current tests bind actual password credentials. Passkeys and hardware tokens still use test bindings.
 
 ## Learn Spring Security without Oracle
 
@@ -50,7 +60,7 @@ Start with the [Phase 03 lab](docs/phases/03-security.md). The [13 experiments](
 
 ## Connect to Oracle 19c
 
-Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. For a fresh installation run [Phase 01 grants](db/oracle/phase-01-grants.sql) and [Phase 02 grants](db/oracle/phase-02-grants.sql) in the intended PDB as the DBA. For a Phase 01 upgrade, the second file adds CREATE SEQUENCE to the owner. Phase 04 needs no additional DBA grants once Phase 02 is installed. Run the migrator before starting the upgraded server. Liquibase applies the schema, constraints, indexes and runtime grants in dependency order.
+Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. For a fresh installation run [Phase 01 grants](db/oracle/phase-01-grants.sql) and [Phase 02 grants](db/oracle/phase-02-grants.sql) in the intended PDB as the DBA. For a Phase 01 upgrade, the second file adds CREATE SEQUENCE to the owner. Phases 04 and 05 need no additional DBA grants once Phase 02 is installed. Run the migrator before starting the upgraded server. Liquibase applies the schema, constraints, indexes and runtime grants in dependency order.
 
 Provide values via a secret manager or the process environment. Never commit credentials, put passwords in JDBC URLs or pass them as command-line arguments. For a remote service use the DBA-approved encrypted JDBC Thin connection, server identity verification and trust configuration. Do not use a production database for tests.
 
@@ -95,13 +105,17 @@ mvn -Poracle-it clean verify
 
 See `dezhban-server/target/surefire-reports` and `dezhban-server/target/failsafe-reports` for results. Repeat against the actual 19c release before treating the deployment as verified.
 
+## Password deployment checks
+
+Before enabling any login traffic, review the [Phase 05 deployment checklist](docs/phases/05-walkthrough.md). Provision a private durable directory for emergency audit markers and set `DEZHBAN_AUDIT_EMERGENCY_DIRECTORY` to its absolute path. Reconcile incomplete Phase 04 test registrations, benchmark Argon2id and configure audit retention, restricted readers and alerting. The provider accepts trusted server-side login context. OAuth client resolution and ingress throttles remain future integration work.
+
 ## Learning sequence
 
 | Phases | Focus |
 |---|---|
 | 01–03 | Boot and persistence, identity, Spring Security filter chains |
 | 04 | Authenticator registry and lifecycle |
-| 05 · proposed | Password credentials, Keycloak-compatible verification, silent upgrades, temporary lockout and login attempt history |
+| 05 | Password credentials, Keycloak-compatible verification, silent upgrades, temporary lockout and login attempt history |
 | 05A · proposed | Offline Keycloak migration, identity reconciliation, rehearsal and cutover planning |
 | 06–06A | HTTP sessions, browser login protection, correlation with sign-in outcomes and Mofatesh enrollment |
 | 07–08 | WebAuthn and Sokan hardware login with shared attempt history and method-specific controls |

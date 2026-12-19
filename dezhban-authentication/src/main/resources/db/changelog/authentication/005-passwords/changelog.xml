@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="005-method-key" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/01-method-key.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/01-method-key.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005-password" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/02-password.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/02-password.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005-password-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/03-password-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/03-password-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005-guard" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/04-guard.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/04-guard.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005-guard-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/05-guard-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/05-guard-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005-attempt" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/06-attempt.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/06-attempt.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005-attempt-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/07-attempt-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/07-attempt-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005-user-index" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/08-user-index.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/08-user-index.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005-auth-index" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/09-auth-index.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/09-auth-index.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005-time-index" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/10-time-index.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/10-time-index.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005-grant-password-credential" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/11-grant-password-credential.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/11-grant-password-credential.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005-grant-login-guard" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/12-grant-login-guard.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/12-grant-login-guard.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005-grant-login-attempt" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/13-grant-login-attempt.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/13-grant-login-attempt.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

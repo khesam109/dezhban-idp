@@ -1,6 +1,6 @@
 # Phase 05 · Keycloak compatibility and silent password upgrades
 
-[Password schema review](05-passwords.md) · [Login protection](05-login-protection.md) · **Proposed for approval**
+[Password schema review](05-passwords.md) · [Login protection](05-login-protection.md) · [Phase 05 walkthrough](05-walkthrough.md)
 
 Phase 05 owns the verifier format and upgrade behavior. **Phase 05A** is a proposed separate branch for the offline importer, source mapping schema and migration rehearsal. It depends on Phase 05 and has its own database review. Keeping Keycloak-specific export handling out of the web application lets us retire the importer after cutover. Legacy verification remains until the last eligible imported password is upgraded or retired. No production data is needed for this design.
 
@@ -25,6 +25,12 @@ Keycloak 24 [credential records](https://github.com/keycloak/keycloak/blob/24.0.
 - For [PBKDF2](https://github.com/keycloak/keycloak/blob/24.0.5/server-spi-private/src/main/java/org/keycloak/credential/hash/Pbkdf2PasswordHashProvider.java#L97), preserve the precise PRF identifier, iteration count, decoded salt and derived-key length, result and source-compatible password processing. Keycloak can derive output length from the stored result. Confirm provider-specific padding configuration and non-ASCII behavior against the source release.
 - Accept only documented, tested profiles with bounded sizes and costs. Reject invalid Base64, missing or contradictory fields, unsupported parameters and unknown providers during import. Quarantine unresolved cases. Never guess the algorithm, try every encoder or silently truncate a value.
 
+## Implemented compatibility boundary
+
+The [reader](../../dezhban-authentication/src/main/java/com/khesam/authentication/security/encoding/KeycloakPasswordReader.java) accepts exactly three dollar-separated fields after the identifier. They are decimal iterations, a Base64 salt and a Base64 derived key. The two binary fields must round-trip through the standard padded Base64 encoder. Only a 16-byte salt, a 32- or 64-byte result and the following work factors are accepted. SHA-512 accepts 210,000 and 30,000. SHA-256 accepts 600,000 and 27,500. The reader assumes [default padding length zero](https://github.com/keycloak/keycloak/blob/24.0.5/server-spi-private/src/main/java/org/keycloak/credential/hash/AbstractPbkdf2PasswordHashProviderFactory.java). Other profiles must be reviewed before import.
+
+The [test vectors](../../dezhban-authentication/src/test/java/com/khesam/authentication/security/encoding/PasswordHashesTest.java) were generated with the upstream Keycloak 24.0.5 Pbkdf2PasswordHashProvider and checked with its verify method. Tests cover a Unicode password with SHA-512 at 210,000 and 30,000 and long passwords with SHA-256 at 27,500 and 600,000. No Keycloak server libraries ship in Dezhban.
+
 ## One stored verifier, one write format
 
 Keep the [proposed PASSWORD_HASH column](05-passwords.md) and store a single self-contained, versioned ASCII string. The migration adapter converts a supported record losslessly into the matching internal format without needing the password. Assign the identifier only after validating the source metadata. Do not persist a second Keycloak hash or raw export JSON. Validate the 512-byte limit on every supported synthetic profile and the preflight inventory. Reopen the column size decision before importing any incompatible profile.
@@ -33,7 +39,7 @@ Keep the [proposed PASSWORD_HASH column](05-passwords.md) and store a single sel
 |---|---|---|
 | `{dezhban-argon2id-v1}` | Approved native Argon2id profile | Sole encoding target for new, changed and upgraded passwords |
 | `{kc-pbkdf2-sha512-v1}`, `{kc-pbkdf2-sha256-v1}` | Distinct Keycloak-compatible PBKDF2 profiles | Offline import only |
-| `{kc-pbkdf2-sha1-v1}` | Only if inventory and security policy explicitly require the deprecated variant | Offline import only |
+| `{kc-pbkdf2-sha1-v1}` | Reserved and disabled. Requires a separate policy decision if discovered | Offline import only |
 
 These identifiers belong to Dezhban. They do not appear in Keycloak as stored. The legacy payload contract must define canonical parameter order, units, byte encoding and lengths. Use established libraries with constant-time result comparison and no unapproved fallback. Do not adopt a target weaker than an imported profile without an explicit policy decision.
 
