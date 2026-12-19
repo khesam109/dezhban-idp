@@ -9,9 +9,9 @@ A mobile account may sign in with a password or WebAuthn. A Sokan account requir
 | Review | Decision |
 |---|---|
 | Phase 05 · This document | PASSWORD_CREDENTIAL and the shared parent key. New password writes use Argon2id. Imported passwords retain the tested source representation until the first successful password login. |
-| Phase 05 · [Lockout and attempt history](05-login-protection.md) | Add LOGIN_GUARD and LOGIN_ATTEMPT. Commit guard decisions, verifier upgrades and audit outcomes together before reporting success or authentication failure. |
-| Phase 05 · [Keycloak compatibility](05-keycloak.md) | Approve versioned, verification-only readers and the silent upgrade contract. Enable individual profiles only after source inventory and compatibility testing. |
-| Proposed Phase 05A · [Offline migration and cutover](05-keycloak.md) | Separate branch and database approval for migration mapping and reconciliation. Rehearse before switching authenticators in production. |
+| Phase 05 · [Lockout and attempt history](05-login-protection.md) | Add LOGIN_GUARD and LOGIN_ATTEMPT with a nullable OAUTH_CLIENT_ID snapshot. Commit guard decisions, verifier upgrades and audit outcomes together before reporting success or authentication failure. |
+| Phase 05 · [Keycloak compatibility](05-keycloak.md) | Target Keycloak 24 built-in PBKDF2 verifiers and silent Argon2id upgrades. Enable individual profiles only after source inventory and compatibility testing. |
+| Proposed Phase 05A · [Offline migration and cutover](05-keycloak.md) | Separate branch and database approval for migration mapping and reconciliation of trusted Keycloak identity and mobile verification evidence. Rehearse before switching authenticators in production. |
 
 ## Password credential and parent key
 
@@ -105,3 +105,4 @@ The [XML master](../../dezhban-server/src/main/resources/db/changelog/db.changel
 7. An eligible imported password works unchanged. Successful verification replaces its legacy encoding once, with no change to password age, registration or cutoff. A failed or blocked login cannot upgrade a verifier.
 8. Counter changes and attempt history survive ordinary authentication failures. A locked password leaves a valid mobile passkey available. The final eligibility check handles concurrent decisions.
 9. No import can bypass identity assurance, relax source restrictions or replace a more recent Dezhban credential.
+10. Each admitted login tied to a validated OAuth flow retains its registered public client ID even when no user is resolved. Switching clients cannot evade the accepted five-failure, 15-minute window and 15-minute password lock. Direct logins leave the client ID null.
