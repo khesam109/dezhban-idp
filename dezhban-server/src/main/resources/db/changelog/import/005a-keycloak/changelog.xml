@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="005a-01-batch-sequence" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/01-batch-sequence.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/01-batch-sequence.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005a-02-batch" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/02-batch.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/02-batch.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005a-03-item" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/03-item.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/03-item.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005a-04-map" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/04-map.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/04-map.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005a-05-batch-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/05-batch-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/05-batch-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005a-06-item-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/06-item-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/06-item-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005a-07-map-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/07-map-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/07-map-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005a-08-open-realm" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/08-open-realm.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/08-open-realm.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005a-09-report" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/09-report.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/09-report.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="005a-10-provenance" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/10-provenance.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <!-- Stop rollback before dropping even the first index. -->
+            <sqlFile path="rollback/11-guard.sql" relativeToChangelogFile="true" splitStatements="false"/>
+            <sqlFile path="rollback/10-provenance.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>
