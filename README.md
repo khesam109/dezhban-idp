@@ -4,6 +4,7 @@ A Java reference implementation of an authorization server, built one phase at a
 
 ## Start here
 
+- [Phase 06A database and test page proposal](docs/phases/06a-mofatesh-enrollment.md) · Pending approval. The existing [HTTPS login form](dezhban-server/src/main/resources/browser/login.html) already works with an active mobile account. Phase 06A proposes a verified first-password handoff into that same flow.
 - [Phase 06 approved schema](docs/phases/06-browser-sessions.md) · [How browser sessions work in Spring Security 7.2](docs/security/06-browser-sessions.md) · [Session capacity and when to use Redis](docs/phases/06-session-capacity.md) · [Code, HTTPS lab and test evidence](docs/phases/06-walkthrough.md).
 - [Phase 05A guided migration and rehearsal](docs/phases/05a-walkthrough.md) · [Approved schema](docs/phases/05a-keycloak-migration.md) · [Oracle SQL and Liquibase](dezhban-server/src/main/resources/db/changelog/import/005a-keycloak) · [Offline executable](dezhban-import)
 - [Phase 05 hands-on guide](docs/phases/05-walkthrough.md) · [Passwords](docs/phases/05-passwords.md), [login protection](docs/phases/05-login-protection.md) and [Keycloak migration](docs/phases/05-keycloak.md).
@@ -124,7 +125,7 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | 05 | Password credentials, Keycloak-compatible verification, silent upgrades, temporary lockout and login attempt history |
 | [05A](docs/phases/05a-walkthrough.md) | Offline Keycloak migration, identity reconciliation, rehearsal and cutover planning |
 | [06 · walkthrough](docs/phases/06-walkthrough.md) | [Browser sessions](docs/security/06-browser-sessions.md), login protection and correlation with sign-in outcomes |
-| 06A | Mofatesh enrollment and the verified mobile handoff |
+| [06A · design review](docs/phases/06a-mofatesh-enrollment.md) | Verified Mofatesh enrollment, first password and end-to-end browser sign-in |
 | 07–08 | WebAuthn and Sokan hardware login with shared attempt history and method-specific controls |
 | 09–10 | Effective permissions, scope rules and client registration |
 | 11–16 | Authorization Server, PKCE, grant persistence, revocation, resource servers, consent and refresh |
