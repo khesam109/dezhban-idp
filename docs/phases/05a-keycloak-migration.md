@@ -1,6 +1,6 @@
 # Phase 05A · Keycloak 24 migration database review
 
-**Proposed for approval.** This document describes the Oracle 19c schema and the guarantees it must provide. No schema, importer, grants or user data have changed.
+**Approved design.** See the [implementation walkthrough and rehearsal](05a-walkthrough.md) for code, tests, operational grants and deployment limits. This document preserves the rationale reviewed before implementation.
 
 [Foundation conventions](../decisions/001-foundation.md) · [Identity](02-identity.md) · [Authenticator registry](04-authenticators.md) · [Keycloak compatibility](05-keycloak.md) · [Password login walkthrough](05-walkthrough.md)
 
@@ -151,7 +151,7 @@ The [synthetic Keycloak compatibility tests](../../dezhban-authentication/src/te
 - **Retention.** Keep headers and source bindings while replay or identity reconciliation is possible. Treat them as restricted personal data. A deletion request requires reviewed handling of the binding and potential reimport. Purge items in bounded batches only after reconciliation, exception resolution and expiration of the approved review period. Keep encrypted source files outside the application and repository, with restricted access and an explicit destruction date. The exact retention period is an operational policy decision.
 - **Rollback.** For an empty installation, reverse grants and dependent objects in dependency order, dropping items and maps before headers and the sequence. Block a destructive schema rollback once migration records exist. Dropping these tables cannot undo account creation. After cutover, use a Dezhban release that reads both verifier formats. Returning traffic to an outdated Keycloak store could restore revoked access or old passwords.
 
-## 7. Decisions requested
+## 7. Approved decisions
 
 1. Approve three tables with an immutable, one-to-one mobile account mapping and removable per-record reports.
 2. Approve a first pass limited to new, eligible mobile accounts. Existing accounts, uncertain restrictions and conflicting evidence require review. Sokan accounts remain separate.

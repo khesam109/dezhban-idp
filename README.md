@@ -1,10 +1,10 @@
 # Dezhban
 
-A Java reference implementation of an authorization server, built one phase at a time. **Phase 05 adds mobile password authentication, silent Keycloak 24 verifier upgrades, temporary lockout and login history.** The provider is available inside the application. HTTP remains closed until the browser flow is designed. Phase 05A owns the offline import.
+A Java reference implementation of an authorization server, built one phase at a time. **Phase 05 adds mobile password authentication, silent Keycloak 24 verifier upgrades, temporary lockout and login history.** The provider is available inside the application. HTTP remains closed until the browser flow is designed. **Phase 05A adds a separate offline Keycloak 24 importer** with a database-free inventory check, per-user transactions and durable replay protection.
 
 ## Start here
 
-- [Phase 05A database review](docs/phases/05a-keycloak-migration.md) · Proposed Keycloak account mapping, import history and replay protection.
+- [Phase 05A guided migration and rehearsal](docs/phases/05a-walkthrough.md) · [Approved schema](docs/phases/05a-keycloak-migration.md) · [Oracle SQL and Liquibase](dezhban-server/src/main/resources/db/changelog/import/005a-keycloak) · [Offline executable](dezhban-import)
 - [Phase 05 hands-on guide](docs/phases/05-walkthrough.md) · [Passwords](docs/phases/05-passwords.md), [login protection](docs/phases/05-login-protection.md) and [Keycloak migration](docs/phases/05-keycloak.md).
 - [Phase 04 registry design, transaction walkthrough and race tests](docs/phases/04-authenticators.md)
 - [Authenticator management API](dezhban-authentication/src/main/java/com/khesam/authentication/api/Authenticators.java) and [Oracle SQL, rollback files and XML changelog](dezhban-authentication/src/main/resources/db/changelog/authentication/004-authenticators)
@@ -27,7 +27,7 @@ mvn --version
 mvn clean verify
 ```
 
-The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and schema validation is disabled only in the two H2 tests. Oracle integration tests validate the actual mappings. Only the server JAR is executable.
+The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and schema validation is disabled only in the two H2 tests. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
 
 ## Trace a password login
 
@@ -106,6 +106,10 @@ mvn -Poracle-it clean verify
 
 See `dezhban-server/target/surefire-reports` and `dezhban-server/target/failsafe-reports` for results. Repeat against the actual 19c release before treating the deployment as verified.
 
+### 4. Rehearse a Keycloak import separately
+
+Follow the [Phase 05A lab](docs/phases/05a-walkthrough.md) for the approved manifest, verified identity evidence, temporary DBA grants and the additional `oracle-import-it` test profile. The standard migration installs the tables without granting import access. Only the offline process needs the approved digest and, in apply mode, a dedicated DEZHBAN_IMPORT login. A reconciled batch can still contain quarantined users.
+
 ## Password deployment checks
 
 Before enabling any login traffic, review the [Phase 05 deployment checklist](docs/phases/05-walkthrough.md). Provision a private durable directory for emergency audit markers and set `DEZHBAN_AUDIT_EMERGENCY_DIRECTORY` to its absolute path. Reconcile incomplete Phase 04 test registrations, benchmark Argon2id and configure audit retention, restricted readers and alerting. The provider accepts trusted server-side login context. OAuth client resolution and ingress throttles remain future integration work.
@@ -117,7 +121,7 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | 01–03 | Boot and persistence, identity, Spring Security filter chains |
 | 04 | Authenticator registry and lifecycle |
 | 05 | Password credentials, Keycloak-compatible verification, silent upgrades, temporary lockout and login attempt history |
-| [05A · database review](docs/phases/05a-keycloak-migration.md) | Offline Keycloak migration, identity reconciliation, rehearsal and cutover planning |
+| [05A](docs/phases/05a-walkthrough.md) | Offline Keycloak migration, identity reconciliation, rehearsal and cutover planning |
 | 06–06A | HTTP sessions, browser login protection, correlation with sign-in outcomes and Mofatesh enrollment |
 | 07–08 | WebAuthn and Sokan hardware login with shared attempt history and method-specific controls |
 | 09–10 | Effective permissions, scope rules and client registration |

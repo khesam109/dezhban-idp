@@ -2,7 +2,7 @@
 
 [Password schema review](05-passwords.md) · [Login protection](05-login-protection.md) · [Phase 05 walkthrough](05-walkthrough.md)
 
-Phase 05 owns the verifier format and upgrade behavior. **Phase 05A** is a proposed separate branch for the offline importer, source mapping schema and migration rehearsal. It depends on Phase 05 and has its own database review. Keeping Keycloak-specific export handling out of the web application lets us retire the importer after cutover. Legacy verification remains until the last eligible imported password is upgraded or retired. No production data is needed for this design.
+Phase 05 owns the verifier format and upgrade behavior. [Phase 05A](05a-walkthrough.md) is a separate branch for the offline importer, source mapping schema and migration rehearsal. It depends on Phase 05 and has its own database review. Keeping Keycloak-specific export handling out of the web application lets us retire the importer after cutover. Legacy verification remains until the last eligible imported password is upgraded or retired. No production data is needed for this design.
 
 ## Confirmed source and trust boundary
 
@@ -62,7 +62,7 @@ Spring Security 7.2.0's [DelegatingPasswordEncoder](https://github.com/spring-pr
 | Dormant or passkey-only users | Keep supported legacy readers while needed. Monitor aggregate counts by profile. An agreed retirement deadline may eventually require verified recovery for remaining accounts. Offline conversion to a fresh password hash is impossible without the password. |
 | Application rollback | Before enabling writes, deploy and test a rollback build that reads both formats. A feature switch can stop further upgrades. It cannot restore overwritten verifiers. Never keep the previous hash as a fallback. |
 
-## Proposed Phase 05A · controlled migration
+## Phase 05A · controlled migration
 
 1. **Inventory and rehearse.** Prefer an authorized, encrypted [full offline export](https://github.com/keycloak/keycloak/blob/24.0.5/docs/guides/server/importExport.adoc#L33) with users, or an equivalent consistent snapshot approved for the exact release. Keycloak's [full user export](https://github.com/keycloak/keycloak/blob/24.0.5/model/storage-private/src/main/java/org/keycloak/exportimport/util/ExportUtils.java#L392) includes stored credentials for applicable users. [Console partial exports](https://github.com/keycloak/keycloak/blob/24.0.5/docs/guides/server/importExport.adoc#L130) are inadequate. Keep exports out of source control, logs and normal application storage. Limit access and lifespan. Use synthetic credentials from matching versions for compatibility tests.
 2. **Map users durably.** Propose a dedicated source mapping unique on (source instance, realm ID, source user ID) with a destination END_USER ID, batch reference and disposition. Prevent unreviewed many-to-one links. Preserve Dezhban's immutable subject. Reconcile external systems that use the former issuer and subject. Username, phone and national ID alone cannot safely establish an account link. Replays must skip completed records and never overwrite a changed or upgraded password.
