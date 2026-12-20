@@ -4,6 +4,7 @@ A Java reference implementation of an authorization server, built one phase at a
 
 ## Start here
 
+- [Phase 05A database review](docs/phases/05a-keycloak-migration.md) · Proposed Keycloak account mapping, import history and replay protection.
 - [Phase 05 hands-on guide](docs/phases/05-walkthrough.md) · [Passwords](docs/phases/05-passwords.md), [login protection](docs/phases/05-login-protection.md) and [Keycloak migration](docs/phases/05-keycloak.md).
 - [Phase 04 registry design, transaction walkthrough and race tests](docs/phases/04-authenticators.md)
 - [Authenticator management API](dezhban-authentication/src/main/java/com/khesam/authentication/api/Authenticators.java) and [Oracle SQL, rollback files and XML changelog](dezhban-authentication/src/main/resources/db/changelog/authentication/004-authenticators)
@@ -116,7 +117,7 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | 01–03 | Boot and persistence, identity, Spring Security filter chains |
 | 04 | Authenticator registry and lifecycle |
 | 05 | Password credentials, Keycloak-compatible verification, silent upgrades, temporary lockout and login attempt history |
-| 05A · proposed | Offline Keycloak migration, identity reconciliation, rehearsal and cutover planning |
+| [05A · database review](docs/phases/05a-keycloak-migration.md) | Offline Keycloak migration, identity reconciliation, rehearsal and cutover planning |
 | 06–06A | HTTP sessions, browser login protection, correlation with sign-in outcomes and Mofatesh enrollment |
 | 07–08 | WebAuthn and Sokan hardware login with shared attempt history and method-specific controls |
 | 09–10 | Effective permissions, scope rules and client registration |
