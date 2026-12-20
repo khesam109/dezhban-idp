@@ -9,6 +9,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.savedrequest.NullRequestCache;
@@ -21,10 +22,13 @@ class SecurityConfiguration {
     @Order(Ordered.LOWEST_PRECEDENCE)
     SecurityFilterChain applicationSecurity(HttpSecurity http) throws Exception {
         // Keep this chain unscoped. Any request missed by a future, more specific
-        // chain must still pass through security. CSRF remains enabled.
+        // chain must still pass through security. This chain exposes no actions.
         return http
                 // LogoutFilter can handle a request before AuthorizationFilter runs.
-                // There is no login or logout flow to expose in this phase.
+                // Do not allocate a CSRF session for arbitrary rejected POSTs. Browser
+                // actions live exclusively in the higher-priority CSRF-protected chain.
+                .sessionManagement(m -> m.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 .exceptionHandling(errors -> errors

@@ -59,8 +59,15 @@ class SecurityLabTest {
             var order = chain.getFilters().stream().map(filter -> filter.getClass().getSimpleName()).toList();
             System.out.println("Chain " + (chains.indexOf(chain) + 1) + " -> " + String.join(" -> ", order));
             // The relative order matters. Unrelated framework additions can sit between them.
+            if (chain == chains.getLast()) {
+                // The only chain without CSRF cannot serve any endpoint or allocate a form session.
+                assertThat(order).doesNotContain(CsrfFilter.class.getSimpleName(), "LogoutFilter");
+            } else {
+                assertThat(order).containsSubsequence(SecurityContextHolderFilter.class.getSimpleName(),
+                        CsrfFilter.class.getSimpleName(), AnonymousAuthenticationFilter.class.getSimpleName());
+            }
             assertThat(order).containsSubsequence(SecurityContextHolderFilter.class.getSimpleName(),
-                    CsrfFilter.class.getSimpleName(), AnonymousAuthenticationFilter.class.getSimpleName(),
+                    AnonymousAuthenticationFilter.class.getSimpleName(),
                     ExceptionTranslationFilter.class.getSimpleName(), AuthorizationFilter.class.getSimpleName());
         }
     }

@@ -1,0 +1,97 @@
+package com.khesam.server.config;
+
+import com.khesam.authentication.api.SessionResults;
+import com.khesam.authentication.security.PasswordAuthenticationProvider;
+import com.khesam.server.security.browser.*;
+import com.khesam.server.web.LoginController;
+import org.apache.catalina.session.StandardManager;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.tomcat.TomcatContextCustomizer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+import org.springframework.security.web.savedrequest.NullRequestCache;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+
+import java.time.Clock;
+
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@EnableConfigurationProperties(BrowserPolicy.class)
+class BrowserSecurityConfiguration {
+    @Bean
+    TomcatContextCustomizer boundedSessions(BrowserPolicy policy) {
+        return context -> {
+            var manager = new StandardManager();
+            manager.setPathname(null);
+            manager.setMaxActiveSessions(policy.maxSessions());
+            context.setManager(manager);
+        };
+    }
+
+    @Bean
+    BrowserSecurityContextRepository browserContexts() { return new BrowserSecurityContextRepository(); }
+
+    @Bean
+    @Order(10)
+    SecurityFilterChain browserSecurity(HttpSecurity http, LoginFlowStore flows, BrowserPolicy policy, Clock clock,
+            SessionEvidenceGuard guard, SessionResults results, PasswordAuthenticationProvider provider,
+            BrowserSecurityContextRepository contexts, LoginController pages) throws Exception {
+        var csrf = new HttpSessionCsrfTokenRepository();
+        var throttle = new BrowserThrottle(clock);
+        var completion = new BrowserLoginCompletion(guard, results, clock, policy, csrf);
+
+        // Explicit wiring keeps the proof, rotation, CSRF renewal, context save and audit in order.
+        // A bare UsernamePasswordAuthenticationFilter has no fixation strategy by default.
+        var password = new UsernamePasswordAuthenticationFilter(new ProviderManager(provider));
+        password.setAuthenticationDetailsSource(completion::details);
+        password.setSessionAuthenticationStrategy(completion::rotate);
+        password.setSecurityContextRepository(contexts);
+        password.setAuthenticationSuccessHandler(completion::complete);
+        password.setAuthenticationFailureHandler((request, response, failure) -> {
+            if (failure instanceof BadCredentialsException) {
+                response.setStatus(401);
+                pages.retry(request, response, completion.reference(request));
+            } else {
+                response.setStatus(503);
+            }
+        });
+
+        return http.securityMatcher("/login", "/account", "/logout")
+                .securityContext(c -> c.requireExplicitSave(true).securityContextRepository(contexts))
+                .sessionManagement(m -> m.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+                .csrf(c -> c.csrfTokenRepository(csrf))
+                .requestCache(c -> c.requestCache(new NullRequestCache()))
+                .exceptionHandling(e -> e.authenticationEntryPoint((request, response, denied) -> {
+                    response.setStatus(303);
+                    response.setHeader("Location", request.getContextPath() + "/login");
+                }))
+                .logout(l -> l.logoutRequestMatcher(PathPatternRequestMatcher.withDefaults()
+                        .matcher(HttpMethod.POST, "/logout"))
+                        .deleteCookies("__Host-DEZHBAN")
+                        .logoutSuccessHandler((request, response, auth) -> {
+                            response.setStatus(303);
+                            response.setHeader("Location", request.getContextPath() + "/login");
+                        }))
+                // These are chain-local filters, never servlet Filter beans registered a second time.
+                .addFilterBefore(new BrowserEntryFilter(policy, throttle, guard), CsrfFilter.class)
+                .addFilterBefore(new LoginAdmissionFilter(flows, completion, throttle, policy),
+                        UsernamePasswordAuthenticationFilter.class)
+                .addFilter(password)
+                .authorizeHttpRequests(rules -> rules
+                        .requestMatchers(HttpMethod.GET, "/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/account").authenticated()
+                        .anyRequest().denyAll())
+                .build();
+    }
+}
