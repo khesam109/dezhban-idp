@@ -4,7 +4,7 @@ A Java reference implementation of an authorization server, built one phase at a
 
 ## Start here
 
-- [Phase 06 database proposal](docs/phases/06-browser-sessions.md) · [How browser sessions work in Spring Security 7.2](docs/security/06-browser-sessions.md). Awaiting approval. The production login route remains closed.
+- [Phase 06 database proposal](docs/phases/06-browser-sessions.md) · [How browser sessions work in Spring Security 7.2](docs/security/06-browser-sessions.md) · [Session capacity and when to use Redis](docs/phases/06-session-capacity.md). Awaiting approval. The production login route remains closed.
 - [Phase 05A guided migration and rehearsal](docs/phases/05a-walkthrough.md) · [Approved schema](docs/phases/05a-keycloak-migration.md) · [Oracle SQL and Liquibase](dezhban-server/src/main/resources/db/changelog/import/005a-keycloak) · [Offline executable](dezhban-import)
 - [Phase 05 hands-on guide](docs/phases/05-walkthrough.md) · [Passwords](docs/phases/05-passwords.md), [login protection](docs/phases/05-login-protection.md) and [Keycloak migration](docs/phases/05-keycloak.md).
 - [Phase 04 registry design, transaction walkthrough and race tests](docs/phases/04-authenticators.md)

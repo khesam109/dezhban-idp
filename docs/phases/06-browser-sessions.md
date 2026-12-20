@@ -4,7 +4,9 @@
 
 ## 1. Decision to review
 
-You chose **one Dezhban instance initially, with sessions lost on restart**. Use embedded Tomcat's in-memory HttpSession manager, cookie-only tracking and Spring Security's servlet context repositories. Disable restart persistence explicitly. A fresh process has no knowledge of yesterday's browser cookies. Users sign in again, and unfinished login forms must start a fresh flow.
+You chose **one Dezhban instance initially, with sessions lost on restart**. Use embedded Tomcat's in-memory HttpSession manager with a measured capacity limit, cookie-only tracking and Spring Security's servlet context repositories. Disable restart persistence explicitly. A fresh process has no knowledge of yesterday's browser cookies. Users sign in again, and unfinished login forms must start a fresh flow.
+
+**Capacity review for 3 million-plus mobile accounts.** The estimate of more than 5,000 concurrent users does not tell us how many browser sessions remain resident. A mobile app making ordinary API requests with a locally validated JWT does not refresh Dezhban's browser session. The [capacity assessment and conditional Redis design](06-session-capacity.md) distinguishes those workloads, accounts for public-client reauthorization, and specifies how to size the instance. Keep local sessions for the initial build. Require a measured session budget and a successful load rehearsal before production. If the live set exceeds the budget or GC misses latency targets because of session retention, compare Redis under the same workload before release.
 
 I recommend **zero live-session tables and one new audit table**, DEZHBAN.LOGIN_SESSION_RESULT. No Spring Session dependency, Redis service, sticky routing, new sequence or changes to existing business columns. Losing active sessions on redeployment is an accepted availability trade-off. Losing the history of what happened during login would violate a different requirement.
 
@@ -73,7 +75,7 @@ Only LOGIN_SESSION_RESULT is new. The diagram shows the relevant existing column
 | No schema change, rely on application logs | Lowest write cost, but missing or rotated logs weaken durable reconciliation. Suitable only if a separate durable audit sink already provides that guarantee. |
 | Add browser status to LOGIN_ATTEMPT | Needs UPDATE on immutable credential history or delays its commit until after HTTP work. Reject. |
 | Store every live session and attribute in Oracle | Adds writes, cleanup, serialization and sensitive data exposure. The selected deployment accepts loss of state on restart. Reassess before horizontal scaling. |
-| Store live sessions in Redis | Useful for shared expiry across nodes, with a second service and its own availability, eviction and access policies. Defer. |
+| Store live sessions in Redis | Reduces long-lived session objects in the JVM and supports shared sessions, at the cost of remote I/O, serialization and a new failure mode. [Reconsider on measured pressure or a shared-session requirement](06-session-capacity.md#4-redis-design-if-the-gate-is-crossed). |
 
 ## 3. What is atomic, and what cannot be atomic?
 
@@ -92,6 +94,7 @@ These are initial choices for the first mobile password flow. They are configura
 | Setting | Proposal | Rationale |
 |---|---|---|
 | Scope | One process, cookie-only sessions, no disk persistence, no remember-me | Session loss on restart is intentional. |
+| Capacity | Limit pre-session admission and configure the Tomcat session manager maximum from the tested heap budget | Include anonymous sessions, burst traffic and expiry lag. Protect existing sessions and fail new admission cleanly when full. |
 | Login flow | 5 minutes fixed, up to 5 outstanding forms per session, one active verification per session | Bounds abandoned state. Each tab has a different opaque reference. Reject excess rather than overwriting another tab. |
 | Anonymous session | 10 minutes idle | Limits abandoned forms while allowing a fresh flow after expiry. |
 | Authenticated mobile session | 15 minutes idle and 8 hours absolute from the original proof | Reduces unattended exposure and prevents periodic requests from keeping a login alive forever. Expire at the boundary. |
@@ -106,7 +109,7 @@ The 30-minute Mofatesh registration deadline is independent of every timer above
 ## 5. Approval requested
 
 1. Confirm the one-table audit design with one result per successful browser proof and no persisted live sessions.
-2. Approve or adjust the proposed flow, idle and absolute timeouts and the concurrent-browser policy.
+2. Approve or adjust the bounded single-instance policy, proposed timeouts, concurrent browsers and capacity rehearsal. Redis remains conditional on workload evidence or a change to deployment requirements.
 3. Confirm that inability to establish or audit the browser login must fail closed even after a correct password.
 
 After approval, the [implementation map and test plan](../security/06-browser-sessions.md#9-implementation-map-and-tests) guide the reference implementation. The current review includes no Java, DDL, changelog, dependency or runtime configuration changes.

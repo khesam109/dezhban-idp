@@ -213,6 +213,12 @@ If login is necessary, save only the validated authorization continuation per fl
 
 Do not couple access token lifetime to HttpSession timeout. A server restart can end browser SSO while a previously issued token remains usable. Future logout requirements must specify which sessions, grants and tokens are affected. Read [RFC 8252, external user agents](https://www.rfc-editor.org/rfc/rfc8252#section-4.1) and [RFC 9700, authorization code protection](https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1).
 
+### What three million mobile accounts mean for sessions
+
+A signed-in mobile app can continue to use a valid access token after the system browser's session expires. A token renewal can prompt a new browser visit. In particular, the [Spring Security 7.2.0 refresh-token generator](https://github.com/spring-projects/spring-security/blob/7.2.0/oauth2/oauth2-authorization-server/src/main/java/org/springframework/security/oauth2/server/authorization/token/OAuth2RefreshTokenGenerator.java#L55) skips refresh-token issuance for public Authorization Code clients using client authentication method NONE. Measure how often apps actually return to the authorization endpoint. A session reused for SSO can extend the idle clock even if no new password is submitted.
+
+The [session capacity assessment](../phases/06-session-capacity.md) works through the difference between 5,000 people using the app, 5,000 resident sessions and 5,000 new sessions per minute. It also explains why moving to Redis would change the point at which the application can reliably record a SAVED session result.
+
 ## 9. Implementation map and tests
 
 These are proposed responsibilities for review. Existing Spring components should perform standard work. The Dezhban-specific parts are flow ownership, current evidence checks, minimal saved state and the audit boundary.
@@ -231,6 +237,8 @@ These are proposed responsibilities for review. Existing Spring components shoul
 **Debugger path after approval.** Stop at the form filter, then ProviderManager, PasswordAuthenticationProvider, PasswordLogin.record, the session strategy, the context repository and the success handler. Follow the subsequent GET through SecurityContextHolderFilter and the evidence guard. Inspect object types and boolean conditions using synthetic accounts. Avoid displaying secrets in recorded debugger output.
 
 **Acceptance tests to add after approval**
+
+- Measure retained anonymous and authenticated sessions under synthetic sustained and burst traffic. Exercise new-session rejection at the configured limit, expiry and recovery. In the OAuth phases confirm that JWT-only API traffic does not create or refresh browser sessions.
 
 - MockMvc tests for the first matching chain, missing and cross-session CSRF tokens, invalid flow references, generic credential errors and safe redirect selection. Retain the unrelated-route checks from [SecurityBaselineTest](../../dezhban-server/src/test/java/com/khesam/SecurityBaselineTest.java).
 - Real embedded Tomcat over HTTPS with a cookie jar. Prove the cookie attributes, rotation, rejection of A, reuse of B without credentials, invalidation on logout and loss after restart. MockHttpSession alone cannot prove these transport behaviors.
