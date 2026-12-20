@@ -23,12 +23,20 @@ class AuditFallback {
     }
 
     void unconfirmed(UUID attemptId, UUID flowId, Instant startedAt) {
+        write("LOGIN_AUDIT_UNCONFIRMED", attemptId + ".log", attemptId, flowId, startedAt);
+    }
+
+    void sessionUnconfirmed(UUID attemptId, UUID flowId, Instant time) {
+        write("SESSION_AUDIT_UNCONFIRMED", attemptId + ".session.log", attemptId, flowId, time);
+    }
+
+    private void write(String kind, String file, UUID attemptId, UUID flowId, Instant startedAt) {
         // The operator owns this directory and ships the markers to a restricted audit sink.
         // Never record usernames, verifier data, request parameters or the Oracle exception.
-        String event = "LOGIN_AUDIT_UNCONFIRMED attempt=" + attemptId + " flow=" + flowId + " time=" + startedAt;
+        String event = kind + " attempt=" + attemptId + " flow=" + flowId + " time=" + startedAt;
         LOG.log(System.Logger.Level.ERROR, event);
         try {
-            Files.writeString(directory.resolve(attemptId + ".log"), event + "\n", CREATE_NEW, SYNC);
+            Files.writeString(directory.resolve(file), event + "\n", CREATE_NEW, SYNC);
         } catch (IOException | SecurityException unavailable) {
             LOG.log(System.Logger.Level.ERROR, "LOGIN_AUDIT_SPOOL_FAILED attempt={0}", attemptId);
         }

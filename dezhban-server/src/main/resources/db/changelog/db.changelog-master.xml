@@ -14,4 +14,5 @@
     <include file="db/changelog/authentication/004-authenticators/changelog.xml"/>
     <include file="db/changelog/authentication/005-passwords/changelog.xml"/>
     <include file="db/changelog/import/005a-keycloak/changelog.xml"/>
+    <include file="db/changelog/authentication/006-browser/changelog.xml"/>
 </databaseChangeLog>

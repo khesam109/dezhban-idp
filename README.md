@@ -1,9 +1,10 @@
 # Dezhban
 
-A Java reference implementation of an authorization server, built one phase at a time. **Phase 05 adds mobile password authentication, silent Keycloak 24 verifier upgrades, temporary lockout and login history.** The provider is available inside the application. HTTP remains closed until the browser flow is designed. **Phase 05A adds a separate offline Keycloak 24 importer** with a database-free inventory check, per-user transactions and durable replay protection.
+A Java reference implementation of an authorization server, built one phase at a time. **Phase 05 adds mobile password authentication, silent Keycloak 24 verifier upgrades, temporary lockout and login history.** **Phase 06 opens HTTPS sign-in and logout for mobile accounts** using bounded Tomcat sessions and a separate, durable Oracle result for session establishment. Redis is deferred. **Phase 05A adds a separate offline Keycloak 24 importer** with a database-free inventory check, per-user transactions and durable replay protection.
 
 ## Start here
 
+- [Phase 06 approved schema](docs/phases/06-browser-sessions.md) · [How browser sessions work in Spring Security 7.2](docs/security/06-browser-sessions.md) · [Session capacity and when to use Redis](docs/phases/06-session-capacity.md) · [Code, HTTPS lab and test evidence](docs/phases/06-walkthrough.md).
 - [Phase 05A guided migration and rehearsal](docs/phases/05a-walkthrough.md) · [Approved schema](docs/phases/05a-keycloak-migration.md) · [Oracle SQL and Liquibase](dezhban-server/src/main/resources/db/changelog/import/005a-keycloak) · [Offline executable](dezhban-import)
 - [Phase 05 hands-on guide](docs/phases/05-walkthrough.md) · [Passwords](docs/phases/05-passwords.md), [login protection](docs/phases/05-login-protection.md) and [Keycloak migration](docs/phases/05-keycloak.md).
 - [Phase 04 registry design, transaction walkthrough and race tests](docs/phases/04-authenticators.md)
@@ -27,7 +28,7 @@ mvn --version
 mvn clean verify
 ```
 
-The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and schema validation is disabled only in the two H2 tests. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
+The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and schema validation is disabled only in H2 tests. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
 
 ## Trace a password login
 
@@ -51,7 +52,7 @@ Follow [the walkthrough](docs/phases/04-authenticators.md) into [the Oracle test
 
 ## Learn Spring Security without Oracle
 
-Start with the [Phase 03 lab](docs/phases/03-security.md). The [13 experiments](dezhban-server/src/test/java/com/khesam/server/config/SecurityLabTest.java) run in an isolated test context. Five additional tests exercise the production configuration. The example endpoints and Basic credentials exist only in test sources. This phase changes no tables, grants or Liquibase files.
+Start with the [Phase 03 lab](docs/phases/03-security.md). The [13 experiments](dezhban-server/src/test/java/com/khesam/server/config/SecurityLabTest.java) run in an isolated test context. Additional tests exercise the production configuration. The example endpoints and Basic credentials exist only in test sources. This phase changes no tables, grants or Liquibase files.
 
 1. [Trace the servlet filters](docs/security/01-servlet-filters.md) from Boot registration to MVC.
 2. [Predict which chain and rule win](docs/security/02-chain-selection.md) when paths overlap.
@@ -61,7 +62,7 @@ Start with the [Phase 03 lab](docs/phases/03-security.md). The [13 experiments](
 
 ## Connect to Oracle 19c
 
-Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. For a fresh installation run [Phase 01 grants](db/oracle/phase-01-grants.sql) and [Phase 02 grants](db/oracle/phase-02-grants.sql) in the intended PDB as the DBA. For a Phase 01 upgrade, the second file adds CREATE SEQUENCE to the owner. Phases 04 and 05 need no additional DBA grants once Phase 02 is installed. Run the migrator before starting the upgraded server. Liquibase applies the schema, constraints, indexes and runtime grants in dependency order.
+Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. For a fresh installation run [Phase 01 grants](db/oracle/phase-01-grants.sql) and [Phase 02 grants](db/oracle/phase-02-grants.sql) in the intended PDB as the DBA. For a Phase 01 upgrade, the second file adds CREATE SEQUENCE to the owner. Phases 04 through 06 need no additional DBA grants once Phase 02 is installed. Run the migrator before starting the upgraded server. Liquibase applies the schema, constraints, indexes and runtime grants in dependency order.
 
 Provide values via a secret manager or the process environment. Never commit credentials, put passwords in JDBC URLs or pass them as command-line arguments. For a remote service use the DBA-approved encrypted JDBC Thin connection, server identity verification and trust configuration. Do not use a production database for tests.
 
@@ -94,7 +95,7 @@ After the startup message, check the security baseline from another terminal.
 curl -i http://localhost:8080/login
 ```
 
-Expect **403 Forbidden**. There is no login page or generated password. A 403 verifies the security boundary only. Check the Oracle integration test separately for migration and privilege evidence.
+Expect **403 Forbidden**. Cleartext requests cannot start a login. Follow the [HTTPS walkthrough](docs/phases/06-walkthrough.md) to serve the sign-in page with a trusted certificate. There is no generated password. Check the Oracle integration test separately for migration and privilege evidence.
 
 ### 3. Run the Oracle integration test
 
@@ -112,7 +113,7 @@ Follow the [Phase 05A lab](docs/phases/05a-walkthrough.md) for the approved mani
 
 ## Password deployment checks
 
-Before enabling any login traffic, review the [Phase 05 deployment checklist](docs/phases/05-walkthrough.md). Provision a private durable directory for emergency audit markers and set `DEZHBAN_AUDIT_EMERGENCY_DIRECTORY` to its absolute path. Reconcile incomplete Phase 04 test registrations, benchmark Argon2id and configure audit retention, restricted readers and alerting. The provider accepts trusted server-side login context. OAuth client resolution and ingress throttles remain future integration work.
+Before enabling any login traffic, review the [Phase 05 deployment checklist](docs/phases/05-walkthrough.md). Provision a private durable directory for emergency audit markers and set `DEZHBAN_AUDIT_EMERGENCY_DIRECTORY` to its absolute path. Reconcile incomplete Phase 04 test registrations, benchmark Argon2id and configure audit retention, restricted readers and alerting. The provider accepts trusted server-side login context. The browser adds local throttles. Size the session cap, configure upstream limits and verify the TLS and source address topology before exposing the service. OAuth client resolution belongs to the authorization phase.
 
 ## Learning sequence
 
@@ -122,7 +123,8 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | 04 | Authenticator registry and lifecycle |
 | 05 | Password credentials, Keycloak-compatible verification, silent upgrades, temporary lockout and login attempt history |
 | [05A](docs/phases/05a-walkthrough.md) | Offline Keycloak migration, identity reconciliation, rehearsal and cutover planning |
-| 06–06A | HTTP sessions, browser login protection, correlation with sign-in outcomes and Mofatesh enrollment |
+| [06 · walkthrough](docs/phases/06-walkthrough.md) | [Browser sessions](docs/security/06-browser-sessions.md), login protection and correlation with sign-in outcomes |
+| 06A | Mofatesh enrollment and the verified mobile handoff |
 | 07–08 | WebAuthn and Sokan hardware login with shared attempt history and method-specific controls |
 | 09–10 | Effective permissions, scope rules and client registration |
 | 11–16 | Authorization Server, PKCE, grant persistence, revocation, resource servers, consent and refresh |
