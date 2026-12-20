@@ -10,6 +10,7 @@ import com.khesam.identity.data.repository.UserRepository;
 import com.khesam.identity.domain.IdentityPolicy;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -77,6 +78,12 @@ class AccountService implements Accounts {
     @Override
     public Optional<AccountView> findByUsername(String username) {
         return users.findByUsername(IdentityPolicy.username(username)).map(EndUserEntity::view);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public AccountView lockForDecision(long id) {
+        return users.findLockedById(id).orElseThrow(() -> new IdentityException(NOT_FOUND)).view();
     }
 
     @Override

@@ -3,6 +3,7 @@ package com.khesam.authentication.application;
 import com.khesam.authentication.api.*;
 import com.khesam.authentication.data.entity.AuthenticatorEntity;
 import com.khesam.authentication.data.repository.AuthenticatorRepository;
+import com.khesam.authentication.data.repository.PasswordStore;
 import com.khesam.identity.api.Accounts;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -23,11 +24,13 @@ class AuthenticatorService implements Authenticators {
     private final AuthenticatorRepository registry;
     private final Accounts accounts;
     private final Clock clock;
+    private final PasswordStore passwords;
 
-    AuthenticatorService(AuthenticatorRepository registry, Accounts accounts, Clock clock) {
+    AuthenticatorService(AuthenticatorRepository registry, Accounts accounts, Clock clock, PasswordStore passwords) {
         this.registry = registry;
         this.accounts = accounts;
         this.clock = clock;
+        this.passwords = passwords;
     }
 
     @Override
@@ -62,6 +65,10 @@ class AuthenticatorService implements Authenticators {
         }
         var registered = row.view();
         if (!credential.persistFor(registered)) throw new AuthenticatorException(INVALID_CREDENTIAL);
+        if (method == AuthenticatorMethod.PASSWORD && (passwords.guard(userId, false) == null
+                || passwords.credential(registered.id(), false) == null)) {
+            throw new AuthenticatorException(INVALID_CREDENTIAL);
+        }
         return registered;
     }
 
@@ -96,7 +103,12 @@ class AuthenticatorService implements Authenticators {
         // The read above takes no write lock. Flush the account first, before dirtying
         // the registry row. A failed transition or version conflict rolls both back.
         accounts.invalidateEvidence(userId, accountVersion);
-        return change(row, target);
+        var result = change(row, target);
+        // Administrative revocation and password replacement share this cleanup path.
+        if (target == REVOKED && result.method() == AuthenticatorMethod.PASSWORD) {
+            passwords.removeVerifier(result.id());
+        }
+        return result;
     }
 
     private AuthenticatorEntity current(long userId, long id, long expectedVersion) {
