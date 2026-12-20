@@ -1,8 +1,8 @@
 # How a browser stays signed in to Dezhban
 
-[Phase 06 database proposal](../phases/06-browser-sessions.md) · [Phase 03 context lab](03-security-context.md) · [Phase 05 password decision](../phases/05-walkthrough.md)
+[Phase 06 database design](../phases/06-browser-sessions.md) · [Phase 03 context lab](03-security-context.md) · [Phase 05 password decision](../phases/05-walkthrough.md)
 
-**Reading guide.** The URLs and Dezhban components described for Phase 06 are proposals. Existing code and executable tests are linked explicitly. The current [production security tests](../../dezhban-server/src/test/java/com/khesam/SecurityBaselineTest.java) still require a closed login and logout boundary. Framework behavior below was checked against Spring Security 7.2.0, Boot 4.2.0 and embedded Tomcat 11.0.27.
+**Reading guide.** Use the [code and test walkthrough](../phases/06-walkthrough.md) alongside this lesson. Framework behavior below was checked against Spring Security 7.2.0, Boot 4.2.0 and embedded Tomcat 11.0.27.
 
 ## 1. Follow one sign-in across four requests
 
@@ -20,7 +20,7 @@ A session can exist before a user proves anything. The login form can use it to 
 | SecurityContext | Object containing Authentication | Which authentication belongs to this execution? |
 | SecurityContextHolder | Normally a thread-local strategy | How can downstream code obtain that context while this request is running? |
 | SecurityContextRepository | Component connecting the request to stored state | How should the context be loaded and explicitly saved? |
-| LOGIN_ATTEMPT and proposed LOGIN_SESSION_RESULT | Oracle history | What happened during authentication and session establishment? These records cannot restore a login. |
+| LOGIN_ATTEMPT and LOGIN_SESSION_RESULT | Oracle history | What happened during authentication and session establishment? These records cannot restore a login. |
 
 A useful distinction for a JPA developer is the word *session*. A Hibernate Session or persistence context tracks entities for a unit of work. An HttpSession spans many requests, transactions, database connections and worker threads. Never keep an EntityManager, managed entity, transaction, open connection or lazy collection in it.
 
@@ -39,7 +39,7 @@ A servlet worker can handle Alice's request, return to its pool and immediately 
 
 The third test constructs trusted authentication to isolate persistence. Real browser input always goes through an AuthenticationManager and the approved provider. Never accept a browser-supplied principal, account type or success flag.
 
-## 2. Follow the proposed browser exchange
+## 2. Follow the browser exchange
 
 A and B below are illustrative identifiers. No cookie value should appear in application logs, history, URLs or tracing tags.
 
@@ -52,11 +52,10 @@ sequenceDiagram
     participant DB as Oracle
     Browser->>Tomcat: GET /account
     Tomcat->>Security: No authenticated session
-    Security->>App: Start a flow for the allowed local destination
-    App-->>Browser: Redirect to login, cookie A
-    Browser->>Tomcat: GET /login with A and flow reference
-    Tomcat->>Security: Resolve anonymous session A
-    Security-->>Browser: Form with CSRF token and flow reference
+    Security-->>Browser: Redirect to /login without allocating a session
+    Browser->>Tomcat: GET /login
+    Tomcat->>Security: Admit form and allocate anonymous session A
+    Security-->>Browser: Cookie A, form with CSRF token and flow reference
     Browser->>Tomcat: POST /login with A, CSRF, flow and credentials
     Tomcat->>Security: Check CSRF, flow binding and admission
     Security->>App: Authenticate the password
@@ -72,9 +71,9 @@ sequenceDiagram
     App-->>Browser: Authorized page
 ```
 
-**GET /account.** The protected route is a proposed small signed-in page. An anonymous denial reaches [ExceptionTranslationFilter](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/access/ExceptionTranslationFilter.java#L214), which calls the request cache and AuthenticationEntryPoint. The browser entry point starts a short-lived sign-in flow. Preserve an allowlisted local destination key. An API caller should receive the response appropriate to its protocol. It should never receive the mobile HTML login page by accident.
+**GET /account.** The protected route is a small signed-in page. An anonymous denial reaches [ExceptionTranslationFilter](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/access/ExceptionTranslationFilter.java#L214), which calls the request cache and AuthenticationEntryPoint. The entry point sends a fixed redirect. Only the subsequent login GET allocates the form and session. An API caller should receive the response appropriate to its protocol. It should never receive the mobile HTML login page by accident.
 
-**GET /login.** Render a server-side form. A direct visit with no pending authorization request gets its own fresh flow and fixed destination. An invalid existing reference is rejected. Reading the deferred CSRF token for the form causes the [session CSRF repository](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/csrf/HttpSessionCsrfTokenRepository.java#L49) to store the underlying token if needed. The value in the form may be masked. Two rendered values need not look identical. Send no-store and a restrictive referrer policy. Avoid third-party resources and redact sensitive URL parameters at ingress.
+**GET /login.** Render a server-side form. A direct visit with no pending authorization request gets its own fresh flow and fixed destination. A submitted POST must supply a valid reference. Reading the deferred CSRF token for the form causes the [session CSRF repository](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/csrf/HttpSessionCsrfTokenRepository.java#L49) to store the underlying token if needed. The value in the form may be masked. Two rendered values need not look identical. Send no-store and a restrictive referrer policy. Avoid third-party resources and redact sensitive URL parameters at ingress.
 
 **POST /login.** Check body size and source admission at trusted ingress. Spring's [CsrfFilter](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/csrf/CsrfFilter.java#L108) must reject missing or invalid proof before password verification. Require the existing session, a valid flow belonging to it and a single claimed submission. Apply source and normalized-identifier throttles before expensive hashing. Use bounded, expiring counters and keyed pseudonyms. Trust forwarding headers only from configured proxies. A CSRF or flow rejection does not decrement anyone's password allowance.
 
@@ -92,7 +91,7 @@ These are the relevant stages of the [7.2.0 filter order](https://github.com/spr
 | [UsernamePasswordAuthenticationFilter](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/authentication/UsernamePasswordAuthenticationFilter.java#L72) | Match POST /login, construct an unauthenticated username/password token and populate its details. Configure an AuthenticationDetailsSource that supplies the validated [LoginContext](../../dezhban-authentication/src/main/java/com/khesam/authentication/api/LoginContext.java). No password POST controller is required. |
 | [ProviderManager](https://github.com/spring-projects/spring-security/blob/7.2.0/core/src/main/java/org/springframework/security/authentication/ProviderManager.java#L166) | Dispatch to [PasswordAuthenticationProvider](../../dezhban-authentication/src/main/java/com/khesam/authentication/security/PasswordAuthenticationProvider.java), which delegates to [PasswordLogin](../../dezhban-authentication/src/main/java/com/khesam/authentication/application/PasswordLogin.java). The provider produces an authenticated principal and password factor. It does not choose a redirect, issue an OAuth code or create a session. |
 | SessionAuthenticationStrategy | After successful proof, coordinate fixation protection and CSRF renewal. [AbstractAuthenticationProcessingFilter](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/authentication/AbstractAuthenticationProcessingFilter.java#L250) invokes the strategy before saving the authenticated context. |
-| Context save and completion | The same filter [creates a fresh context and saves it](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/authentication/AbstractAuthenticationProcessingFilter.java#L393) before its success handler. Complete the local audit before sending the proposed 303 redirect. |
+| Context save and completion | The same filter [creates a fresh context and saves it](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/authentication/AbstractAuthenticationProcessingFilter.java#L393) before its success handler. Complete the local audit before sending the 303 redirect. |
 | AnonymousAuthenticationFilter, ExceptionTranslationFilter and AuthorizationFilter | On a normal protected GET, apply the route's account and method requirements. A successful form POST usually finishes via its handler without continuing to the protected controller. The redirect starts a fresh chain. |
 
 ### Why explicit save matters in Spring Security 7.2
@@ -143,7 +142,7 @@ The browser sends a session cookie automatically. A hostile page may try to caus
 
 Consider two tabs in the same browser profile. Both send cookie A. The first is signing in for a personal page, the second has a different pending destination. The standard [HttpSessionRequestCache](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/savedrequest/HttpSessionRequestCache.java#L60) uses one configured attribute name. A later saved request can replace an earlier one. [SavedRequestAwareAuthenticationSuccessHandler](https://github.com/spring-projects/spring-security/blob/7.2.0/web/src/main/java/org/springframework/security/web/authentication/SavedRequestAwareAuthenticationSuccessHandler.java#L67) can then redirect to the wrong tab's destination.
 
-For Phase 06, leave general request caching off. A browser entry point records a small allowlisted destination in a bounded map inside the session. A direct login has a fixed home destination. Generate an unpredictable reference per flow and bind it to that session, the trusted destination, the original start time and a separate server-generated correlation UUID. Require the reference on POST alongside CSRF. Do not take a redirect URL, client ID or account type from a hidden field. Never replay a form POST or save a raw password request.
+For Phase 06, leave general request caching off. The one destination, /account, is fixed in the success handler. Generate an unpredictable reference per flow and bind it to that session, the fixed expiry and a separate server-generated correlation UUID. Require the reference on POST alongside CSRF. Do not take a redirect URL, client ID or account type from a hidden field. Never replay a form POST or save a raw password request.
 
 | Value | Example | Lifetime |
 |---|---|---|
@@ -174,13 +173,13 @@ The servlet container protects its internal attribute collection. A multi-step o
 4. Commit the [session result](../phases/06-browser-sessions.md#3-what-is-atomic-and-what-cannot-be-atomic), then mark the new generation usable. Consume the winning flow once. In Phase 06, invalidate other stale sign-in forms and require a fresh navigation. Never let a delayed POST replace the current principal. Later validated OAuth continuations must retain their own destination and undergo a new eligibility check before resumption.
 5. On a failure after proof, invalidate incomplete session state and clear both request and holder context. Cover failures in the strategy and repository too. A success handler alone cannot observe failures that occur before it runs. The filter catches AuthenticationException, while an unexpected runtime exception from storage needs independent cleanup.
 
-Two tabs generally share one signed-in identity. Two separate browsers or devices can have separate sessions for the same account. There is no single-session limit in this proposal. A logout on device one should leave device two usable. Suspension or an account-wide cutoff should affect both.
+Two tabs generally share one signed-in identity. Two separate browsers or devices can have separate sessions for the same account. There is no single-session limit in this phase. A logout on device one should leave device two usable. Suspension or an account-wide cutoff should affect both.
 
 ## 7. Timeouts, fresh evidence and logout
 
-**Use separate clocks for separate requirements.** Boot 4.2.0's servlet session metadata defaults to a 30-minute idle timeout and disabled persistence. Our proposed values are explicit overrides. Tomcat tracks session inactivity, while the application must enforce the absolute deadline. An idle timer can be extended by background requests that touch the session. It does not measure human activity.
+**Use separate clocks for separate requirements.** Boot 4.2.0's servlet session metadata defaults to a 30-minute idle timeout and disabled persistence. Our configured values are explicit overrides. Tomcat tracks session inactivity, while the application must enforce the absolute deadline. An idle timer can be extended by background requests that touch the session. It does not measure human activity.
 
-| Event | Decision under proposed policy |
+| Event | Decision under this policy |
 |---|---|
 | 09:00 form opened, 09:05 first submission | The five-minute flow has expired even if the anonymous session is still present. Start again. |
 | 09:02 password proof, 09:10 latest access, then silence until 09:25 | The 15-minute idle limit has been reached. Require a new login. |
@@ -221,29 +220,22 @@ The [session capacity assessment](../phases/06-session-capacity.md) works throug
 
 ## 9. Implementation map and tests
 
-These are proposed responsibilities for review. Existing Spring components should perform standard work. The Dezhban-specific parts are flow ownership, current evidence checks, minimal saved state and the audit boundary.
+Spring components perform the standard work. The Dezhban-specific parts are flow ownership, current evidence checks, minimal saved state and the audit boundary.
 
-| Proposed location under com.khesam | Responsibility |
+| Location under com.khesam | Responsibility |
 |---|---|
 | server.config.BrowserSecurityConfiguration | Higher-priority, narrowly scoped browser chain. Register the existing provider, form filter, session policy, CSRF, handlers and POST-only logout. Preserve the [fallback](../../dezhban-server/src/main/java/com/khesam/server/config/SecurityConfiguration.java). |
 | server.web.LoginController | Render local login and signed-in pages. No credential processing in MVC. |
 | server.security.browser.LoginFlowStore and LoginAdmissionFilter | Session-owned flow state, deadlines, claim and generation checks, bounded throttling before verification and trusted LoginContext construction. |
-| server.security.browser.BrowserSecurityContextRepository | Delegate standard storage. Save minimal authentication, check actual persistence and gate pending or stale loads. |
+| server.security.browser.BrowserSecurityContextRepository | Delegate standard storage. Save minimal authentication, check actual persistence. |
+| server.security.browser.BrowserEntryFilter | Gate pending or stale loads before CSRF and logout. |
 | server.security.browser.SessionEvidenceGuard | Check current account, subject, method, registration and absolute lifetime before protected use through feature APIs. |
 | server.security.browser.BrowserLoginCompletion | Coordinate success, failure and exceptional cleanup, session-result audit and safe local redirect. Cover strategy and save failures outside the success handler. |
 | authentication.api.SessionResults, authentication.application.SessionResultService | Record the narrow audit outcome from a trusted proof. Keep servlet types out of the feature module. |
 | authentication.data.entity.LoginSessionResultEntity and authentication.data.repository.SessionResultStore | Append a single immutable child row in its own transaction. No runtime read permission on credential history. |
 
-**Debugger path after approval.** Stop at the form filter, then ProviderManager, PasswordAuthenticationProvider, PasswordLogin.record, the session strategy, the context repository and the success handler. Follow the subsequent GET through SecurityContextHolderFilter and the evidence guard. Inspect object types and boolean conditions using synthetic accounts. Avoid displaying secrets in recorded debugger output.
+**Debugger path.** Stop at the form filter, then ProviderManager, PasswordAuthenticationProvider, PasswordLogin.record, the session strategy, the context repository and the success handler. Follow the subsequent GET through SecurityContextHolderFilter and the evidence guard. Inspect object types and boolean conditions using synthetic accounts. Avoid displaying secrets in recorded debugger output.
 
-**Acceptance tests to add after approval**
-
-- Measure retained anonymous and authenticated sessions under synthetic sustained and burst traffic. Exercise new-session rejection at the configured limit, expiry and recovery. In the OAuth phases confirm that JWT-only API traffic does not create or refresh browser sessions.
-
-- MockMvc tests for the first matching chain, missing and cross-session CSRF tokens, invalid flow references, generic credential errors and safe redirect selection. Retain the unrelated-route checks from [SecurityBaselineTest](../../dezhban-server/src/test/java/com/khesam/SecurityBaselineTest.java).
-- Real embedded Tomcat over HTTPS with a cookie jar. Prove the cookie attributes, rotation, rejection of A, reuse of B without credentials, invalidation on logout and loss after restart. MockHttpSession alone cannot prove these transport behaviors.
-- Controlled clock and concurrency tests for both timeout boundaries, two tabs, simultaneous submissions, expiry during password verification, an old in-flight request after rotation and logout racing with reuse.
-- Oracle tests for exact parent and child outcomes, one insert per successful browser proof, denied runtime mutation, audit failure after a silent rehash, cutoff changes, revocation and no login history on page reuse. Start from [OraclePasswordIT](../../dezhban-server/src/test/java/com/khesam/authentication/application/OraclePasswordIT.java).
-- Failure injection before context save, after save but before audit commit, and after commit but before the redirect reaches the browser. Confirm that ambiguous delivery cannot grant access through a pending session or rewrite credential history.
+**Run the experiments.** The [Phase 06 test guide](../phases/06-walkthrough.md) distinguishes the automated web, concurrency, Oracle and TLS tests from the outstanding production load and recovery checks.
 
 **Further reading** · [Spring Security 7.2.0 session management](https://github.com/spring-projects/spring-security/blob/7.2.0/docs/modules/ROOT/pages/servlet/authentication/session-management.adoc) · [Servlet HttpSession](https://github.com/apache/tomcat/blob/11.0.27/java/jakarta/servlet/http/HttpSession.java) · [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
