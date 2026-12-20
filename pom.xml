@@ -27,5 +27,6 @@
         <module>dezhban-clients</module>
         <module>dezhban-grants</module>
         <module>dezhban-server</module>
+        <module>dezhban-import</module>
     </modules>
 </project>

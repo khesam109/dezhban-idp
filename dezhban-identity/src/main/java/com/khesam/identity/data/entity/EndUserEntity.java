@@ -7,6 +7,7 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.NumericBooleanConverter;
 import org.hibernate.type.SqlTypes;
@@ -15,6 +16,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
+// Activation during offline import has no privilege to update NOT_BEFORE.
+@DynamicUpdate
 @Table(name = "END_USER")
 @EntityListeners(AuditingEntityListener.class)
 public class EndUserEntity {
