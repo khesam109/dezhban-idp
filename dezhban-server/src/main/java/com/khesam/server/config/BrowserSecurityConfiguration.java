@@ -43,11 +43,15 @@ class BrowserSecurityConfiguration {
     BrowserSecurityContextRepository browserContexts() { return new BrowserSecurityContextRepository(); }
 
     @Bean
+    HttpSessionCsrfTokenRepository browserCsrf() { return new HttpSessionCsrfTokenRepository(); }
+
+    @Bean
     @Order(10)
     SecurityFilterChain browserSecurity(HttpSecurity http, LoginFlowStore flows, BrowserPolicy policy, Clock clock,
             SessionEvidenceGuard guard, SessionResults results, PasswordAuthenticationProvider provider,
-            BrowserSecurityContextRepository contexts, LoginController pages) throws Exception {
-        var csrf = new HttpSessionCsrfTokenRepository();
+            BrowserSecurityContextRepository contexts, LoginController pages, HttpSessionCsrfTokenRepository csrf,
+            org.springframework.core.env.Environment environment) throws Exception {
+        boolean enrollment = environment.matchesProfiles("enrollment & !migrate");
         var throttle = new BrowserThrottle(clock);
         var completion = new BrowserLoginCompletion(guard, results, clock, policy, csrf);
 
@@ -67,7 +71,7 @@ class BrowserSecurityConfiguration {
             }
         });
 
-        return http.securityMatcher("/login", "/account", "/logout")
+        return http.securityMatcher("/login", "/account", "/logout", "/enroll", "/enroll/password")
                 .securityContext(c -> c.requireExplicitSave(true).securityContextRepository(contexts))
                 .sessionManagement(m -> m.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .csrf(c -> c.csrfTokenRepository(csrf))
@@ -84,12 +88,13 @@ class BrowserSecurityConfiguration {
                             response.setHeader("Location", request.getContextPath() + "/login");
                         }))
                 // These are chain-local filters, never servlet Filter beans registered a second time.
-                .addFilterBefore(new BrowserEntryFilter(policy, throttle, guard), CsrfFilter.class)
+                .addFilterBefore(new BrowserEntryFilter(policy, throttle, guard, enrollment, clock), CsrfFilter.class)
                 .addFilterBefore(new LoginAdmissionFilter(flows, completion, throttle, policy),
                         UsernamePasswordAuthenticationFilter.class)
                 .addFilter(password)
                 .authorizeHttpRequests(rules -> rules
                         .requestMatchers(HttpMethod.GET, "/login").permitAll()
+                        .requestMatchers("/enroll", "/enroll/password").anonymous()
                         .requestMatchers(HttpMethod.GET, "/account").authenticated()
                         .anyRequest().denyAll())
                 .build();

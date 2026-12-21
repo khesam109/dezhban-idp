@@ -80,7 +80,9 @@ class PasswordService implements Passwords {
         if (account.version() != expectedVersion) throw new AuthenticatorException(STALE_VERSION);
     }
 
-    private AuthenticatorView bind(long userId, String verifier, Instant setAt) {
+    // The enrollment coordinator prepares the verifier before taking the grant lock.
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    AuthenticatorView bind(long userId, String verifier, Instant setAt) {
         return registry.register(userId, PASSWORD, row -> {
             store.bind(userId, new PasswordCredentialEntity(row.id(), verifier, setAt));
             return true;

@@ -1,0 +1,44 @@
+<h1>Confirm registration</h1>
+<p id="message" role="status">Enter the 8-digit code shown in your mobile app.</p>
+<form method="post" action="{{root}}/enroll" autocomplete="off" hidden>
+<input type="hidden" name="_csrf" value="{{csrf}}">
+<label for="code">Confirmation code</label>
+<input id="code" name="code" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required>
+<button type="submit">Continue</button>
+</form>
+<noscript>Enable JavaScript and reopen the registration link from the app.</noscript>
+<script nonce="{{nonce}}">
+(() => {
+    // Never put this capability in a query string, the DOM, cookies or persistent storage.
+    const ticket = location.hash.slice(1);
+    history.replaceState(null, "", location.pathname);
+    const form = document.querySelector("form");
+    const message = document.getElementById("message");
+    if (!/^[A-Za-z0-9_-]{43}$/.test(ticket)) {
+        message.textContent = "Open a fresh registration link from your mobile app.";
+        return;
+    }
+    const button = form.querySelector("button");
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (button.disabled) return;
+        button.disabled = true;
+        const body = new URLSearchParams(new FormData(form));
+        body.set("ticket", ticket);
+        try {
+            const response = await fetch(form.action, {method: "POST", body, redirect: "error", mode: "same-origin"});
+            if (response.status === 204) {
+                location.replace(location.pathname + "/password");
+                return;
+            }
+            message.textContent = response.status === 429 ? "Please wait before trying again." :
+                "Confirmation failed. Check the code or restart registration in the app.";
+        } catch {
+            message.textContent = "Connection interrupted. Check your connection and try again.";
+        }
+        form.reset();
+        button.disabled = false;
+    });
+    form.hidden = false;
+})();
+</script>
