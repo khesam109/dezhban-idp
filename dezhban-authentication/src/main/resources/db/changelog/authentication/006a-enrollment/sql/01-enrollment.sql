@@ -1,0 +1,20 @@
+CREATE TABLE DEZHBAN.MOBILE_ENROLLMENT (
+    ID                       VARCHAR2(36 CHAR)           NOT NULL,
+    CREATED_AT               TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    MODIFIED_AT              TIMESTAMP(6) WITH TIME ZONE,
+    VERSION                  NUMBER(10,0) DEFAULT 0      NOT NULL,
+    MOFATESH_CORRELATION_ID  VARCHAR2(128 CHAR)          NOT NULL,
+    STARTED_AT               TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    EXPIRES_AT               TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    STATUS                   VARCHAR2(16 CHAR)           NOT NULL,
+    TICKET_DIGEST            RAW(32),
+    TICKET_EXPIRES_AT        TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    CODE_TAG                 RAW(32),
+    FAILED_CODES             NUMBER(1,0) DEFAULT 0       NOT NULL,
+    EVIDENCE_TAG             RAW(32)                     NOT NULL,
+    KEY_ID                   VARCHAR2(64 CHAR)           NOT NULL,
+    BINDING_DIGEST           RAW(32),
+    CLAIMED_AT               TIMESTAMP(6) WITH TIME ZONE,
+    COMPLETED_AT             TIMESTAMP(6) WITH TIME ZONE,
+    USER_ID                  NUMBER(19,0)
+);
