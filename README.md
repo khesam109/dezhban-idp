@@ -1,10 +1,10 @@
 # Dezhban
 
-A Java reference implementation of an authorization server, built one phase at a time. **Phase 05 adds mobile password authentication, silent Keycloak 24 verifier upgrades, temporary lockout and login history.** **Phase 06 opens HTTPS sign-in and logout for mobile accounts** using bounded Tomcat sessions and a separate, durable Oracle result for session establishment. Redis is deferred. **Phase 05A adds a separate offline Keycloak 24 importer** with a database-free inventory check, per-user transactions and durable replay protection.
+Dezhban is a Java authorization server reference built one phase at a time. **Phase 06A adds verified mobile enrollment and a test-only Mofatesh simulator.** The optional enrollment profile connects first-password setup to the existing HTTPS login. Browser sessions stay bounded in Tomcat. OAuth token issuance is scheduled for a later phase.
 
 ## Start here
 
-- [Phase 06A database and test page proposal](docs/phases/06a-mofatesh-enrollment.md) · Pending approval. The existing [HTTPS login form](dezhban-server/src/main/resources/browser/login.html) already works with an active mobile account. Phase 06A proposes a verified first-password handoff into that same flow.
+- [Phase 06A interactive lab, service contract and tests](docs/phases/06a-walkthrough.md) · [Approved enrollment design](docs/phases/06a-mofatesh-enrollment.md) · [Oracle SQL and Liquibase](dezhban-authentication/src/main/resources/db/changelog/authentication/006a-enrollment)
 - [Phase 06 approved schema](docs/phases/06-browser-sessions.md) · [How browser sessions work in Spring Security 7.2](docs/security/06-browser-sessions.md) · [Session capacity and when to use Redis](docs/phases/06-session-capacity.md) · [Code, HTTPS lab and test evidence](docs/phases/06-walkthrough.md).
 - [Phase 05A guided migration and rehearsal](docs/phases/05a-walkthrough.md) · [Approved schema](docs/phases/05a-keycloak-migration.md) · [Oracle SQL and Liquibase](dezhban-server/src/main/resources/db/changelog/import/005a-keycloak) · [Offline executable](dezhban-import)
 - [Phase 05 hands-on guide](docs/phases/05-walkthrough.md) · [Passwords](docs/phases/05-passwords.md), [login protection](docs/phases/05-login-protection.md) and [Keycloak migration](docs/phases/05-keycloak.md).
@@ -63,7 +63,7 @@ Start with the [Phase 03 lab](docs/phases/03-security.md). The [13 experiments](
 
 ## Connect to Oracle 19c
 
-Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. For a fresh installation run [Phase 01 grants](db/oracle/phase-01-grants.sql) and [Phase 02 grants](db/oracle/phase-02-grants.sql) in the intended PDB as the DBA. For a Phase 01 upgrade, the second file adds CREATE SEQUENCE to the owner. Phases 04 through 06 need no additional DBA grants once Phase 02 is installed. Run the migrator before starting the upgraded server. Liquibase applies the schema, constraints, indexes and runtime grants in dependency order.
+Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. For a fresh installation run [Phase 01 grants](db/oracle/phase-01-grants.sql) and [Phase 02 grants](db/oracle/phase-02-grants.sql) in the intended PDB as the DBA. For a Phase 01 upgrade, the second file adds CREATE SEQUENCE to the owner. Phases 04 through 06A need no additional DBA grants once Phase 02 is installed. Run the migrator before starting the upgraded server. Liquibase applies the schema, constraints, indexes and runtime grants in dependency order.
 
 Provide values via a secret manager or the process environment. Never commit credentials, put passwords in JDBC URLs or pass them as command-line arguments. For a remote service use the DBA-approved encrypted JDBC Thin connection, server identity verification and trust configuration. Do not use a production database for tests.
 
@@ -125,7 +125,7 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | 05 | Password credentials, Keycloak-compatible verification, silent upgrades, temporary lockout and login attempt history |
 | [05A](docs/phases/05a-walkthrough.md) | Offline Keycloak migration, identity reconciliation, rehearsal and cutover planning |
 | [06 · walkthrough](docs/phases/06-walkthrough.md) | [Browser sessions](docs/security/06-browser-sessions.md), login protection and correlation with sign-in outcomes |
-| [06A · design review](docs/phases/06a-mofatesh-enrollment.md) | Verified Mofatesh enrollment, first password and end-to-end browser sign-in |
+| [06A · enrollment lab](docs/phases/06a-walkthrough.md) | Verified Mofatesh enrollment, first password and end-to-end browser sign-in |
 | 07–08 | WebAuthn and Sokan hardware login with shared attempt history and method-specific controls |
 | 09–10 | Effective permissions, scope rules and client registration |
 | 11–16 | Authorization Server, PKCE, grant persistence, revocation, resource servers, consent and refresh |

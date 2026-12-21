@@ -1,12 +1,12 @@
 # Phase 06A · Verified mobile enrollment through Mofatesh
 
-**Database and browser flow proposal for approval** · [Identity rules](02-identity.md) · [Password enrollment](05-passwords.md) · [Existing browser walkthrough](06-walkthrough.md)
+**Approved design** · [Implementation, simulator and service contract](06a-walkthrough.md) · [Identity rules](02-identity.md) · [Password enrollment](05-passwords.md) · [Existing browser walkthrough](06-walkthrough.md)
 
 ## 1. What the tester sees
 
 The [existing login form](../../dezhban-server/src/main/resources/browser/login.html) is functional for an active mobile account. [LoginController](../../dezhban-server/src/main/java/com/khesam/server/web/LoginController.java) renders the pages. The [browser chain](../../dezhban-server/src/main/java/com/khesam/server/config/BrowserSecurityConfiguration.java) handles credential submission, session rotation and sign-out. [OracleBrowserIT](../../dezhban-server/src/test/java/com/khesam/server/security/browser/OracleBrowserIT.java) currently provisions its fixture through internal APIs. That test cannot establish whether a Mofatesh handoff works.
 
-| Browser interaction | Already in Phase 06 | Proposed for Phase 06A |
+| Browser interaction | Already in Phase 06 | Phase 06A |
 |---|---|---|
 | Start in the mobile app | No enrollment path | Complete identification with Mofatesh. Open a Dezhban link in the system browser. |
 | Confirm the handoff | No | Minimal confirmation form. Enter a short code displayed separately in the verified app session. |
@@ -35,7 +35,7 @@ Require a final successful mobile-registration decision, matching correlation, o
 
 **Time calculation.** Use the earlier of the trusted expiry and original start plus 30 minutes. Also limit the ticket to five minutes from issuance, capped at that original deadline. A claim before ticket expiry can continue only until the original deadline and while its bound session survives. Never extend the deadline on refresh, retry, reissue or session rotation. At 10:28 in a journey begun at 10:00, at most two minutes remain. Reject at 10:30 exactly. Recheck after network calls, hashing and lock waits, and immediately before commit. Allow a conservative margin for clock uncertainty and commit latency. A local time check cannot guarantee when a remote commit acknowledgement will arrive.
 
-## 3. Proposed Oracle 19c model
+## 3. Oracle 19c model
 
 Use the single DEZHBAN schema. Add two tables owned by authentication. One row holds the mutable handoff, the other records append-only enrollment events. Existing account and credential tables remain unchanged. The application stores no second copy of profile fields or password material in either new table.
 
@@ -85,7 +85,7 @@ All columns are mandatory. Index (ENROLLMENT_ID, CREATED_AT) for investigation a
 
 ### Ownership, retention and rollback
 
-After approval, include a dedicated XML changelog after 006. Separate Oracle scripts create the parent then event table, constraints and foreign keys, additional indexes, then grants. DEZHBAN_APP needs SELECT, INSERT and limited state updates on the parent and INSERT only on events. No importer access. Restrict readers and purging separately. Keep the attempt key at least through the trusted replay window and retain evidence under the approved audit policy. Purge children first, honor holds and reject expired upstream evidence even after local retention ends. Rollback must guard populated history and active handoffs before reversing grants, indexes, constraints and tables.
+The dedicated XML changelog follows 006. Separate Oracle scripts create the parent then event table, constraints and foreign keys, additional indexes, then grants. DEZHBAN_APP needs SELECT, INSERT and limited state updates on the parent and INSERT only on events. No importer access. Restrict readers and purging separately. Keep the attempt key at least through the trusted replay window and retain evidence under the approved audit policy. Purge children first, honor holds and reject expired upstream evidence even after local retention ends. Rollback must guard populated history and active handoffs before reversing grants, indexes, constraints and tables.
 
 ## 4. Transaction and failure rules
 
@@ -106,4 +106,4 @@ After approval, include a dedicated XML changelog after 006. Separate Oracle scr
 | Deadline and concurrency | Test the exact cutoff, slow verification, simultaneous claims, duplicate submissions, restart and two different attempts for the same national ID. At most one new mobile account and first password may commit. |
 | Isolation and rollback | Inject a credential or event write failure. No partially activated account survives. Enrollment alone never authorizes /account. Only the subsequent login produces a login attempt and session result. |
 
-**Review requested.** Approve the two-table model, separate app confirmation code, first-registration-only scope and return to normal login. The proposed service contract still needs the actual Mofatesh endpoint specification, service authentication arrangement, authoritative journey timestamps and a sandbox for the real integration test. These integration details remain unverified. No Phase 06A code or schema changes have been applied.
+**Integration status.** The approved design is implemented against a provisional HTTPS contract. The [walkthrough](06a-walkthrough.md) covers the test-only simulator and the remaining Mofatesh sandbox checks. Enable the enrollment profile only with the intended service credentials and verified timing contract.
