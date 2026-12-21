@@ -16,11 +16,20 @@ import java.util.Set;
 public final class BrowserEntryFilter extends OncePerRequestFilter {
     private static final System.Logger LOG = System.getLogger(BrowserEntryFilter.class.getName());
     static final String SOURCE = BrowserEntryFilter.class.getName() + ".source";
+    private final java.time.Clock clock;
+    private final boolean enrollmentEnabled;
     private final BrowserPolicy policy;
     private final BrowserThrottle throttle;
     private final SessionEvidenceGuard guard;
 
     public BrowserEntryFilter(BrowserPolicy policy, BrowserThrottle throttle, SessionEvidenceGuard guard) {
+        this(policy, throttle, guard, false, java.time.Clock.systemUTC());
+    }
+
+    public BrowserEntryFilter(BrowserPolicy policy, BrowserThrottle throttle, SessionEvidenceGuard guard,
+                              boolean enrollmentEnabled, java.time.Clock clock) {
+        this.clock = clock;
+        this.enrollmentEnabled = enrollmentEnabled;
         this.policy = policy;
         this.throttle = throttle;
         this.guard = guard;
@@ -31,8 +40,10 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         boolean post = "POST".equals(request.getMethod());
-        if (!request.isSecure() || !(post ? Set.of("/login", "/logout") : Set.of("/login", "/account")).contains(path)
-                || !post && !"GET".equals(request.getMethod())) {
+        boolean enrollment = enrollmentEnabled && Set.of("/enroll", "/enroll/password").contains(path);
+        boolean allowed = (post ? Set.of("/login", "/logout") : Set.of("/login", "/account")).contains(path);
+        if (!request.isSecure() || !(allowed || enrollment) || (!post && !"GET".equals(request.getMethod()))
+                || (enrollment && request.getQueryString() != null)) {
             response.setStatus(403);
             return;
         }
@@ -46,8 +57,8 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
             return;
         }
         // Use the container's peer address. Forwarding headers are never parsed by the application.
-        if (path.equals("/login")) {
-            byte[] tag = throttle.admit(post ? "submit" : "form", request.getRemoteAddr(),
+        if (path.equals("/login") || enrollment) {
+            byte[] tag = throttle.admit((enrollment ? "enroll/" : "") + (post ? "submit" : "form"), request.getRemoteAddr(),
                     post ? policy.submissionsPerMinute() : policy.formsPerMinute());
             if (tag == null) {
                 response.setStatus(429);
@@ -81,10 +92,15 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
             return false;
         }
         var state = LoginFlowStore.existing(session);
+        if (state != null) state.discardExpiredBinding(clock.instant());
         // Pin the current request to its arrival state. A delayed anonymous request
         // must never resolve a deferred context installed by another tab mid-request.
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null) {
+            if (path.startsWith("/enroll")) {
+                if (!post && path.equals("/enroll")) request.getSession(true);
+                return true;
+            }
             if (state != null && !state.anonymous()) {
                 response.setStatus(409);
                 return false;
@@ -99,6 +115,10 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
         if (state == null || !(auth.getPrincipal() instanceof PasswordPrincipal proof)
                 || !state.ready(proof.attemptId()) || !session.getId().equals(request.getRequestedSessionId())) {
             SecurityContextHolder.clearContext();
+            response.setStatus(409);
+            return false;
+        }
+        if (path.startsWith("/enroll")) {
             response.setStatus(409);
             return false;
         }

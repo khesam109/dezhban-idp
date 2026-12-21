@@ -1,6 +1,7 @@
 package com.khesam.server.security.browser;
 
 import com.khesam.authentication.api.LoginContext;
+import com.khesam.authentication.api.Enrollments.Binding;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.stereotype.Component;
@@ -31,12 +32,17 @@ public final class LoginFlowStore {
         final Map<String, Flow> forms = new HashMap<>();
         Object pending;
         UUID savedAttempt;
+        Binding enrollment;
 
         synchronized boolean ready(UUID attempt) {
             return savedAttempt != null && savedAttempt.equals(attempt);
         }
 
-        synchronized boolean anonymous() { return savedAttempt == null && pending == null; }
+        synchronized void discardExpiredBinding(Instant now) {
+            if (pending == null && enrollment != null && !now.isBefore(enrollment.expiresAt())) enrollment = null;
+        }
+
+        synchronized boolean anonymous() { return savedAttempt == null && pending == null && enrollment == null; }
     }
 
     static final class Claim {
@@ -84,7 +90,7 @@ public final class LoginFlowStore {
         return session == null ? null : (State) session.getAttribute(KEY);
     }
 
-    public String start(HttpSession session) {
+    private static State stateFor(HttpSession session) {
         State state;
         synchronized (session) {
             state = existing(session);
@@ -93,6 +99,50 @@ public final class LoginFlowStore {
                 session.setAttribute(KEY, state);
             }
         }
+        return state;
+    }
+
+    /** Enrollment and login compete for the same anonymous browser. Never hold a monitor across I/O. */
+    public static final class Reservation implements AutoCloseable {
+        private final State state;
+        private Reservation(State state) { this.state = state; }
+
+        public void bind(Binding binding) {
+            synchronized (state) {
+                if (state.pending != this) throw new IllegalStateException();
+                state.forms.clear();
+                state.enrollment = binding;
+            }
+        }
+
+        @Override public void close() {
+            synchronized (state) {
+                if (state.pending == this) state.pending = null;
+            }
+        }
+    }
+
+    public Reservation reserve(HttpSession session, String requestedId, Binding expected) {
+        State state = stateFor(session);
+        synchronized (state) {
+            if (state.pending != null || state.savedAttempt != null || state.enrollment != expected
+                    || !session.getId().equals(requestedId)) return null;
+            var reservation = new Reservation(state);
+            state.pending = reservation;
+            return reservation;
+        }
+    }
+
+    public Binding enrollment(HttpSession session) {
+        var state = existing(session);
+        if (state == null) return null;
+        synchronized (state) {
+            return state.enrollment;
+        }
+    }
+
+    public String start(HttpSession session) {
+        State state = stateFor(session);
         synchronized (state) {
             Instant now = clock.instant();
             state.forms.values().removeIf(flow -> !now.isBefore(flow.expires()));
