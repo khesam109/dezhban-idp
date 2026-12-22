@@ -12,6 +12,12 @@
     <artifactId>dezhban-authentication</artifactId>
 
     <dependencies>
+        <!-- Same verifier version as Spring Security 7.2.0. Strict verification precedes registration. -->
+        <dependency>
+            <groupId>com.webauthn4j</groupId>
+            <artifactId>webauthn4j-core</artifactId>
+            <version>0.31.11.RELEASE</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-core</artifactId>

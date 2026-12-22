@@ -16,4 +16,5 @@
     <include file="db/changelog/import/005a-keycloak/changelog.xml"/>
     <include file="db/changelog/authentication/006-browser/changelog.xml"/>
     <include file="db/changelog/authentication/006a-enrollment/changelog.xml"/>
+    <include file="db/changelog/authentication/007-webauthn/changelog.xml"/>
 </databaseChangeLog>

@@ -1,0 +1,95 @@
+<section id="device" data-base="{{root}}">
+<button id="quick" hidden>Sign in with a device key</button>
+<p role="alert"></p>
+</section>
+<script nonce="{{nonce}}">
+(() => {
+    const section = document.querySelector('#device');
+    const base = section.dataset.base;
+    const flow = document.querySelector('[name=flow]')?.value;
+    const csrf = document.querySelector('[name=_csrf]').value;
+    const dialog = document.querySelector('#offer');
+    const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
+        .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+    const decode = value => Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
+    async function post(action, fields = {}) {
+        const response = await fetch(base + '/webauthn/' + action, {
+            method: 'POST', credentials: 'same-origin', body: new URLSearchParams({_csrf: csrf, ...fields})
+        });
+        if (!response.ok || (response.redirected && action !== 'login')) throw Error();
+        if (['options', 'register', 'verify'].includes(action)) return response.json();
+        if (action === 'login' && (!response.redirected || new URL(response.url).pathname !== base + '/account')) throw Error();
+    }
+    function run(button, action) {
+        button.onclick = async () => {
+            button.disabled = true;
+            try { await action(); }
+            catch {
+                (dialog?.open ? dialog : section).querySelector('[role=alert]').textContent =
+                    'Could not complete the request. Reload to try again. Password sign-in is still available.';
+            } finally { button.disabled = false; }
+        };
+    }
+    function fields(options, credential) {
+        if (credential?.type !== 'public-key' || credential.authenticatorAttachment !== 'platform') throw Error();
+        return {id: options.id, rawId: encode(credential.rawId), attachment: credential.authenticatorAttachment,
+            clientData: encode(credential.response.clientDataJSON)};
+    }
+    async function prove(options) {
+        const publicKey = {challenge: decode(options.challenge), rpId: options.rpId, timeout: 90000,
+            userVerification: 'required', hints: ['client-device']};
+        if (options.allowId) publicKey.allowCredentials = [
+            {type: 'public-key', id: decode(options.allowId), transports: ['internal']}
+        ];
+        const key = await navigator.credentials.get({publicKey});
+        return {...fields(options, key), signature: encode(key.response.signature),
+            authData: encode(key.response.authenticatorData), userHandle: encode(key.response.userHandle)};
+    }
+    for (const button of document.querySelectorAll('[data-revoke]')) {
+        run(button, async () => {
+            if (!window.confirm('Revoke this key and sign out of all browser sessions?')) return;
+            await post('revoke', {device: button.dataset.revoke});
+            location.replace(base + '/login');
+        });
+    }
+    if (!window.isSecureContext || !window.PublicKeyCredential) return;
+    if (flow) {
+        const quick = document.querySelector('#quick');
+        quick.hidden = false;
+        run(quick, async () => {
+            await post('login', {flow, ...await prove(await post('options', {flow}))});
+            location.replace(base + '/account');
+        });
+    }
+    if (!dialog) return;
+    const create = dialog.querySelector('#enable');
+    const confirm = dialog.querySelector('#confirm');
+    dialog.querySelector('#skip').onclick = () => dialog.close();
+    run(create, async () => {
+        const options = await post('register');
+        const key = await navigator.credentials.create({publicKey: {
+            challenge: decode(options.challenge), rp: {id: options.rpId, name: 'Dezhban'},
+            user: {id: decode(options.userHandle), name: 'Account ' + options.userHandle, displayName: 'Dezhban account'},
+            pubKeyCredParams: [{type: 'public-key', alg: -7}], timeout: 90000, attestation: 'direct',
+            authenticatorSelection: {authenticatorAttachment: 'platform', residentKey: 'required',
+                requireResidentKey: true, userVerification: 'required'}
+        }});
+        const next = await post('verify', {...fields(options, key), attestation: encode(key.response.attestationObject)});
+        create.hidden = true;
+        confirm.hidden = false;
+        run(confirm, async () => {
+            await post('confirm', await prove(next));
+            location.reload();
+        });
+        confirm.focus();
+    });
+    // Capability detection is only a prompt hint. The server verifies each returned credential.
+    const offer = document.querySelector('#show-offer');
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable?.().then(available => {
+        if (!available) return;
+        offer.hidden = false;
+        offer.onclick = () => dialog.showModal();
+        if (!document.querySelector('[data-revoke]')) dialog.showModal();
+    }).catch(() => {});
+})();
+</script>
