@@ -1,6 +1,10 @@
 package com.khesam.server.web;
 
 import com.khesam.server.security.browser.LoginFlowStore;
+import com.khesam.authentication.api.*;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.util.HtmlUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -8,6 +12,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
 import java.io.IOException;
+import java.time.Clock;
 
 @Controller
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -17,10 +22,18 @@ public final class LoginController {
     private final String form;
     private final String account;
 
-    public LoginController(LoginFlowStore flows, BrowserPages pages) throws IOException {
+    private final WebAuthn devices;
+    private final String script;
+    private final Clock clock;
+
+    public LoginController(LoginFlowStore flows, BrowserPages pages, ObjectProvider<WebAuthn> provider,
+                           Clock clock) throws IOException {
+        this.devices = provider.getIfAvailable();
+        this.clock = clock;
+        script = devices == null ? "" : BrowserPages.template("device");
         this.flows = flows;
         this.pages = pages;
-        form = BrowserPages.template("login");
+        form = BrowserPages.template("login") + script;
         account = BrowserPages.template("account");
     }
 
@@ -41,8 +54,26 @@ public final class LoginController {
     }
 
     @GetMapping("/account")
-    public void account(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        pages.render(request, response, account);
+    public void account(HttpServletRequest request, HttpServletResponse response,
+                        @AuthenticationPrincipal MobilePrincipal proof) throws IOException {
+        var content = new StringBuilder(account);
+        if (devices != null) {
+            if (proof instanceof PasswordPrincipal && clock.instant().isBefore(proof.authenticatedAt().plusSeconds(300))) {
+                content.append(BrowserPages.template("offer"));
+            }
+            for (var device : devices.devices(proof)) {
+                content.append("<h2>").append(HtmlUtils.htmlEscape(device.label())).append("</h2><p>")
+                        .append(device.status()).append(" · Added ").append(device.created())
+                        .append("</p><p>Last sign-in ").append(device.lastUsed() == null ? "never" : device.lastUsed())
+                        .append("</p>");
+                if (device.status() != AuthenticatorStatus.REVOKED) {
+                    content.append("<button data-revoke='").append(device.id())
+                            .append("'>Revoke and sign out</button>");
+                }
+            }
+            content.append(script);
+        }
+        pages.render(request, response, content.toString());
     }
 
 }

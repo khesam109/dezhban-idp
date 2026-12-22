@@ -25,10 +25,19 @@ public final class SessionEvidenceGuard {
         this.clock = clock;
     }
 
+    private WebAuthn devices;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void devices(WebAuthn devices) { this.devices = devices; }
+
     boolean accepts(Authentication auth) {
-        if (!auth.isAuthenticated() || !(auth.getPrincipal() instanceof PasswordPrincipal proof)
-                || auth.getAuthorities().stream().noneMatch(a ->
-                FactorGrantedAuthority.PASSWORD_AUTHORITY.equals(a.getAuthority()))) return false;
+        if (!auth.isAuthenticated() || !(auth.getPrincipal() instanceof MobilePrincipal proof)) return false;
+        String required = proof instanceof PasswordPrincipal ? FactorGrantedAuthority.PASSWORD_AUTHORITY
+                : FactorGrantedAuthority.WEBAUTHN_AUTHORITY;
+        if (auth.getAuthorities().stream().noneMatch(a -> required.equals(a.getAuthority()))) return false;
+        if (proof instanceof WebAuthnPrincipal && (devices == null || !devices.trusted(proof.authenticatorId()))) {
+            return false;
+        }
         var now = clock.instant();
         if (proof.authenticatedAt().isAfter(now) || !now.isBefore(proof.authenticatedAt().plus(policy.absolute()))) {
             return false;
@@ -39,6 +48,6 @@ public final class SessionEvidenceGuard {
         // A later guessing lockout does not invalidate a previously accepted login.
         return registrations.list(account.id()).stream().anyMatch(row -> row.id() == proof.authenticatorId()
                 && row.userId() == account.id() && row.userType() == account.type()
-                && row.method() == AuthenticatorMethod.PASSWORD && row.status() == AuthenticatorStatus.ACTIVE);
+                && row.method() == proof.method() && row.status() == AuthenticatorStatus.ACTIVE);
     }
 }

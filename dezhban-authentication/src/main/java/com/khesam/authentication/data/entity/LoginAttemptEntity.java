@@ -39,6 +39,13 @@ public class LoginAttemptEntity {
 
     protected LoginAttemptEntity() {}
 
+    public static LoginAttemptEntity webAuthn(UUID id, LoginContext context, Instant start, Instant end,
+                                               Long userId, Long keyId, LoginReason reason) {
+        var row = new LoginAttemptEntity(id, context, start, end, userId, keyId, reason);
+        row.method = "WEBAUTHN";
+        return row;
+    }
+
     public LoginAttemptEntity(UUID id, LoginContext context, Instant startedAt, Instant createdAt,
                               Long userId, Long authenticatorId, LoginReason reason) {
         this.id = id.toString();

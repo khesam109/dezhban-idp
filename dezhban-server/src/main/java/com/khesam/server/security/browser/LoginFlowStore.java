@@ -154,6 +154,16 @@ public final class LoginFlowStore {
         }
     }
 
+    public UUID correlation(HttpSession session, String reference) {
+        State state = existing(session);
+        if (state == null) return null;
+        synchronized (state) {
+            var flow = state.forms.get(reference);
+            return state.anonymous() && flow != null && clock.instant().isBefore(flow.expires())
+                    ? flow.correlation() : null;
+        }
+    }
+
     Claim claim(HttpSession session, String reference, byte[] source) {
         State state = existing(session);
         if (state == null) return null;

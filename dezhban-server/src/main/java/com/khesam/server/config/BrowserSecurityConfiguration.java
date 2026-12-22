@@ -1,6 +1,8 @@
 package com.khesam.server.config;
 
 import com.khesam.authentication.api.SessionResults;
+import com.khesam.authentication.security.webauthn.DeviceAuthenticationProvider;
+import org.springframework.beans.factory.ObjectProvider;
 import com.khesam.authentication.security.PasswordAuthenticationProvider;
 import com.khesam.server.security.browser.*;
 import com.khesam.server.web.LoginController;
@@ -50,7 +52,7 @@ class BrowserSecurityConfiguration {
     SecurityFilterChain browserSecurity(HttpSecurity http, LoginFlowStore flows, BrowserPolicy policy, Clock clock,
             SessionEvidenceGuard guard, SessionResults results, PasswordAuthenticationProvider provider,
             BrowserSecurityContextRepository contexts, LoginController pages, HttpSessionCsrfTokenRepository csrf,
-            org.springframework.core.env.Environment environment) throws Exception {
+            ObjectProvider<DeviceAuthenticationProvider> devices, org.springframework.core.env.Environment environment) throws Exception {
         boolean enrollment = environment.matchesProfiles("enrollment & !migrate");
         var throttle = new BrowserThrottle(clock);
         var completion = new BrowserLoginCompletion(guard, results, clock, policy, csrf);
@@ -71,7 +73,19 @@ class BrowserSecurityConfiguration {
             }
         });
 
-        return http.securityMatcher("/login", "/account", "/logout", "/enroll", "/enroll/password")
+        var deviceProvider = devices.getIfAvailable();
+        if (deviceProvider != null) {
+            var device = new DeviceLoginFilter(new ProviderManager(deviceProvider));
+            device.setAuthenticationDetailsSource(completion::details);
+            device.setSessionAuthenticationStrategy(completion::rotate);
+            device.setSecurityContextRepository(contexts);
+            device.setAuthenticationSuccessHandler(completion::complete);
+            device.setAuthenticationFailureHandler((request, response, failure) ->
+                    response.setStatus(failure instanceof BadCredentialsException ? 401 : 503));
+            http.addFilterAt(device, UsernamePasswordAuthenticationFilter.class);
+        }
+
+        return http.securityMatcher("/webauthn/**", "/login", "/account", "/logout", "/enroll", "/enroll/password")
                 .securityContext(c -> c.requireExplicitSave(true).securityContextRepository(contexts))
                 .sessionManagement(m -> m.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .csrf(c -> c.csrfTokenRepository(csrf))
@@ -88,7 +102,7 @@ class BrowserSecurityConfiguration {
                             response.setHeader("Location", request.getContextPath() + "/login");
                         }))
                 // These are chain-local filters, never servlet Filter beans registered a second time.
-                .addFilterBefore(new BrowserEntryFilter(policy, throttle, guard, enrollment, clock), CsrfFilter.class)
+                .addFilterBefore(new BrowserEntryFilter(policy, throttle, guard, enrollment, deviceProvider != null, clock), CsrfFilter.class)
                 .addFilterBefore(new LoginAdmissionFilter(flows, completion, throttle, policy),
                         UsernamePasswordAuthenticationFilter.class)
                 .addFilter(password)
@@ -96,6 +110,9 @@ class BrowserSecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/login").permitAll()
                         .requestMatchers("/enroll", "/enroll/password").anonymous()
                         .requestMatchers(HttpMethod.GET, "/account").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/webauthn/options").anonymous()
+                        .requestMatchers(HttpMethod.POST, "/webauthn/register", "/webauthn/verify",
+                                "/webauthn/confirm", "/webauthn/revoke").authenticated()
                         .anyRequest().denyAll())
                 .build();
     }

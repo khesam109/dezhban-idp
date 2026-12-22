@@ -28,11 +28,14 @@ public final class LoginAdmissionFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (!"POST".equals(request.getMethod()) || !request.getRequestURI().equals(request.getContextPath() + "/login")) {
+        boolean device = request.getRequestURI().equals(request.getContextPath() + "/webauthn/login");
+        if (!"POST".equals(request.getMethod()) || (!device &&
+                !request.getRequestURI().equals(request.getContextPath() + "/login"))) {
             chain.doFilter(request, response);
             return;
         }
-        for (String key : List.of("flow", "username", "password", "_csrf")) {
+        for (String key : device ? List.of("flow", "_csrf", "id", "rawId", "clientData",
+                "authData", "signature", "userHandle", "attachment") : List.of("flow", "username", "password", "_csrf")) {
             var values = request.getParameterValues(key);
             if (values == null || values.length != 1) {
                 response.setStatus(400);
@@ -47,7 +50,7 @@ public final class LoginAdmissionFilter extends OncePerRequestFilter {
         }
         var login = BrowserLoginCompletion.begin(request, claim);
         try {
-            if (!throttle.allowIdentifier(request.getParameter("username"), policy.identifierPerMinute())) {
+            if (!device && !throttle.allowIdentifier(request.getParameter("username"), policy.identifierPerMinute())) {
                 response.setStatus(429);
                 return;
             }

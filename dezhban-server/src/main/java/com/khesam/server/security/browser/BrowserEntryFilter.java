@@ -1,6 +1,6 @@
 package com.khesam.server.security.browser;
 
-import com.khesam.authentication.api.PasswordPrincipal;
+import com.khesam.authentication.api.MobilePrincipal;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,16 +18,18 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
     static final String SOURCE = BrowserEntryFilter.class.getName() + ".source";
     private final java.time.Clock clock;
     private final boolean enrollmentEnabled;
+    private final boolean webAuthnEnabled;
     private final BrowserPolicy policy;
     private final BrowserThrottle throttle;
     private final SessionEvidenceGuard guard;
 
     public BrowserEntryFilter(BrowserPolicy policy, BrowserThrottle throttle, SessionEvidenceGuard guard) {
-        this(policy, throttle, guard, false, java.time.Clock.systemUTC());
+        this(policy, throttle, guard, false, false, java.time.Clock.systemUTC());
     }
 
     public BrowserEntryFilter(BrowserPolicy policy, BrowserThrottle throttle, SessionEvidenceGuard guard,
-                              boolean enrollmentEnabled, java.time.Clock clock) {
+                              boolean enrollmentEnabled, boolean webAuthnEnabled, java.time.Clock clock) {
+        this.webAuthnEnabled = webAuthnEnabled;
         this.clock = clock;
         this.enrollmentEnabled = enrollmentEnabled;
         this.policy = policy;
@@ -41,7 +43,9 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         boolean post = "POST".equals(request.getMethod());
         boolean enrollment = enrollmentEnabled && Set.of("/enroll", "/enroll/password").contains(path);
-        boolean allowed = (post ? Set.of("/login", "/logout") : Set.of("/login", "/account")).contains(path);
+        boolean device = webAuthnEnabled && post && Set.of("/webauthn/login", "/webauthn/options",
+                "/webauthn/register", "/webauthn/verify", "/webauthn/confirm", "/webauthn/revoke").contains(path);
+        boolean allowed = device || (post ? Set.of("/login", "/logout") : Set.of("/login", "/account")).contains(path);
         if (!request.isSecure() || !(allowed || enrollment) || (!post && !"GET".equals(request.getMethod()))
                 || (enrollment && request.getQueryString() != null)) {
             response.setStatus(403);
@@ -52,12 +56,12 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
             response.setStatus(400);
             return;
         }
-        if (post && (request.getContentLengthLong() < 0 || request.getContentLengthLong() > 16_384)) {
+        if (post && (request.getContentLengthLong() < 0 || request.getContentLengthLong() > (device ? 40_960 : 16_384))) {
             response.setStatus(413);
             return;
         }
         // Use the container's peer address. Forwarding headers are never parsed by the application.
-        if (path.equals("/login") || enrollment) {
+        if (path.equals("/login") || enrollment || device) {
             byte[] tag = throttle.admit((enrollment ? "enroll/" : "") + (post ? "submit" : "form"), request.getRemoteAddr(),
                     post ? policy.submissionsPerMinute() : policy.formsPerMinute());
             if (tag == null) {
@@ -105,14 +109,15 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
                 response.setStatus(409);
                 return false;
             }
-            if (path.equals("/logout")) {
+            if (path.equals("/logout") || (path.startsWith("/webauthn/")
+                    && !Set.of("/webauthn/options", "/webauthn/login").contains(path))) {
                 response.setStatus(403);
                 return false;
             }
             if (!post && path.equals("/login")) request.getSession(true);
             return true;
         }
-        if (state == null || !(auth.getPrincipal() instanceof PasswordPrincipal proof)
+        if (state == null || !(auth.getPrincipal() instanceof MobilePrincipal proof)
                 || !state.ready(proof.attemptId()) || !session.getId().equals(request.getRequestedSessionId())) {
             SecurityContextHolder.clearContext();
             response.setStatus(409);
@@ -131,7 +136,7 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
             if (!post) response.setHeader("Location", request.getContextPath() + "/login");
             return false;
         }
-        if (path.equals("/login")) {
+        if (Set.of("/login", "/webauthn/options", "/webauthn/login").contains(path)) {
             response.setStatus(post ? 409 : 303);
             if (!post) response.setHeader("Location", request.getContextPath() + "/account");
             return false;

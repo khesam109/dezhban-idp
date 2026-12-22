@@ -7,39 +7,25 @@ import com.khesam.authentication.data.repository.SessionResultStore;
 import com.khesam.identity.api.*;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.TrustManagerFactory;
 import java.net.*;
 import java.net.http.*;
-import java.nio.file.*;
-import java.security.KeyStore;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.regex.Pattern;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.*;
 
 /** Real TLS, a browser cookie jar, two application lifetimes and the genuine Oracle grants. */
-class OracleBrowserIT {
-    @TempDir Path temp;
-    private static final String PASSWORD = "sample موبایل 🔒 24";
+class OracleBrowserIT extends HttpsBrowserLab {
     private static final String LEGACY = "{kc-pbkdf2-sha512-v1}210000$R3QkjEa58B4MySL3FfT4UA==$yzBkfLpA8fYs4kVTIu1Q6ri126gEwlt9NaLzp/TiA5RQfJA/xhNdFrjXQdgrDxD6uyFxgpeUnmgmXV2iGJF9/Q==";
-    private final String secret = UUID.randomUUID().toString();
-    private final String url = System.getenv("DEZHBAN_TEST_DB_URL");
-    private String base;
-    private SSLContext tls;
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Faults {
@@ -59,21 +45,6 @@ class OracleBrowserIT {
         }
     }
 
-    private void certificate() throws Exception {
-        // Trust only the temporary test certificate. Keep host verification enabled.
-        Path keys = temp.resolve("https.p12");
-        var builder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "keytool").toString(),
-                "-genkeypair", "-keystore", keys.toString(), "-storetype", "PKCS12", "-storepass:env", "TEST_SECRET",
-                "-alias", "localhost", "-keyalg", "EC", "-dname", "CN=localhost", "-ext", "SAN=IP:127.0.0.1",
-                "-validity", "2");
-        builder.environment().put("TEST_SECRET", secret);
-        assertThat(builder.inheritIO().start().waitFor()).isZero();
-        var trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-        trust.init(KeyStore.getInstance(keys.toFile(), secret.toCharArray()));
-        tls = SSLContext.getInstance("TLS");
-        tls.init(null, trust.getTrustManagers(), null);
-    }
-
     private ConfigurableApplicationContext start() {
         var app = new SpringApplicationBuilder(DezhbanApplication.class, Faults.class)
                 .properties(Map.of("server.ssl.key-store-password", secret))
@@ -83,41 +54,6 @@ class OracleBrowserIT {
                         "--dezhban.audit.emergency-directory=" + temp);
         base = "https://127.0.0.1:" + app.getEnvironment().getRequiredProperty("local.server.port");
         return app;
-    }
-
-    private class Browser implements AutoCloseable {
-        final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
-        final HttpClient http = HttpClient.newBuilder().sslContext(tls).cookieHandler(cookies)
-                .followRedirects(HttpClient.Redirect.NEVER).build();
-
-        HttpResponse<String> send(String path, String form) throws Exception {
-            var request = HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(20));
-            if (form != null) request.header("Content-Type", "application/x-www-form-urlencoded")
-                    .POST(HttpRequest.BodyPublishers.ofString(form));
-            return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
-        }
-
-        String cookie() {
-            return cookies.getCookieStore().getCookies().stream().filter(c -> c.getName().equals("__Host-DEZHBAN"))
-                    .findFirst().orElseThrow().getValue();
-        }
-
-        @Override public void close() { http.close(); }
-    }
-
-    private String field(HttpResponse<String> response, String name) {
-        var matcher = Pattern.compile("name=\"" + name + "\" value=\"([^\"]+)\"").matcher(response.body());
-        assertThat(matcher.find()).as(name + " on HTTP " + response.statusCode()).isTrue();
-        return URLEncoder.encode(matcher.group(1), UTF_8);
-    }
-
-    private String form(HttpResponse<String> page, String name, String password) {
-        return "_csrf=" + field(page, "_csrf") + "&flow=" + field(page, "flow") + "&username=" + name
-                + "&password=" + URLEncoder.encode(password, UTF_8) + "&client_id=untrusted";
-    }
-
-    private String sql(String path) throws Exception {
-        return new ClassPathResource("oracle/" + path + ".sql").getContentAsString(UTF_8);
     }
 
     private void rejectOldCookie(String cookie) throws Exception {
