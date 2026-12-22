@@ -166,7 +166,8 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [06A · enrollment lab](docs/phases/06a-walkthrough.md) | Verified Mofatesh enrollment, first password and end-to-end browser sign-in |
 | [07 · device credentials](docs/phases/07-walkthrough.md) | Optional device-bound WebAuthn after mobile password login |
 | [08 · Sokan login](docs/phases/08-walkthrough.md) | Sokan hardware login with shared attempt history and method-specific controls |
-| 09–10 | Effective permissions, scope rules and client registration |
+| [09 · database proposal](docs/phases/09-access.md) | Account roles, effective permissions and OAuth scope eligibility |
+| 10 | OAuth client registration and permitted scopes |
 | 11–16 | Authorization Server, PKCE, grant persistence, revocation, resource servers, consent and refresh |
 | 17–19 | Administration, operational hardening and OpenID Connect |
 
