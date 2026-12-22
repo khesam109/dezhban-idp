@@ -1,9 +1,10 @@
 # Dezhban
 
-Dezhban is a Java authorization server reference built one phase at a time. **Phase 08 adds Sokan hardware-token authentication.** The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. OAuth token issuance is scheduled for a later phase.
+Dezhban is a Java authorization server reference built one phase at a time. **Phase 09 evaluates account permissions and eligible OAuth scopes.** The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. OAuth token issuance is scheduled for a later phase.
 
 ## Start here
 
+- [Phase 09 walkthrough and debugger exercises](docs/phases/09-walkthrough.md) · [Approved access design](docs/phases/09-access.md) · [Oracle SQL, rollback and Liquibase](dezhban-access/src/main/resources/db/changelog/access/009-access)
 - [Phase 08 walkthrough and integration contracts](docs/phases/08-walkthrough.md) · [Approved hardware design](docs/phases/08-sokan-hardware.md) · [Oracle SQL, rollback and Liquibase](dezhban-authentication/src/main/resources/db/changelog/authentication/008-hardware)
 - [Phase 07 walkthrough, configuration and tests](docs/phases/07-walkthrough.md) · [Device policy and limits](docs/phases/07-webauthn.md) · [Oracle SQL and Liquibase](dezhban-authentication/src/main/resources/db/changelog/authentication/007-webauthn)
 - [Phase 06A interactive lab, service contract and tests](docs/phases/06a-walkthrough.md) · [Approved enrollment design](docs/phases/06a-mofatesh-enrollment.md) · [Oracle SQL and Liquibase](dezhban-authentication/src/main/resources/db/changelog/authentication/006a-enrollment)
@@ -32,6 +33,18 @@ mvn clean verify
 ```
 
 The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and the H2 test profile disables schema validation. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
+
+## Phase 09 · From login proof to business access
+
+A successful login establishes who authenticated and how. [BrowserAccess](dezhban-server/src/main/java/com/khesam/server/security/browser/BrowserAccess.java) checks the current evidence and asks [AccessPolicy](dezhban-access/src/main/java/com/khesam/access/api/AccessPolicy.java) for the account's permissions and eligible scopes. One [Oracle query](dezhban-access/src/main/resources/access/effective-access.sql) evaluates current grants. A scope requires every listed permission. A scope with no requirements grants nothing.
+
+There are **no automatic role assignments**, including for existing Sokan administrators. The existing account pages still show authentication status. The [filter exercise](dezhban-server/src/test/java/com/khesam/server/security/browser/BrowserAccessTest.java) uses a test-only request to demonstrate a business action. No new public endpoint or OAuth grant is enabled.
+
+```sh
+mvn -pl dezhban-server -am -Dtest=BrowserAccessTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+See the [walkthrough](docs/phases/09-walkthrough.md) for controlled role grants and revocation, how to test the Oracle account boundaries and why a disabled permission can block a scope.
 
 ## Phase 08 · Trace a Sokan sign-in
 
@@ -101,7 +114,7 @@ Start with the [Phase 03 lab](docs/phases/03-security.md). The [13 experiments](
 
 ## Connect to Oracle 19c
 
-Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. For a fresh installation run [Phase 01 grants](db/oracle/phase-01-grants.sql) and [Phase 02 grants](db/oracle/phase-02-grants.sql) in the intended PDB as the DBA. For a Phase 01 upgrade, the second file adds CREATE SEQUENCE to the owner. Phases 04 through 08 need no additional DBA grants for the web process once Phase 02 is installed. The optional offline hardware provisioner has [separate privileges](db/oracle/phase-08-provision-grants.sql). Run the migrator before starting the upgraded server. Liquibase applies the schema, constraints, indexes and runtime grants in dependency order.
+Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. For a fresh installation run [Phase 01 grants](db/oracle/phase-01-grants.sql) and [Phase 02 grants](db/oracle/phase-02-grants.sql) in the intended PDB as the DBA. For a Phase 01 upgrade, the second file adds CREATE SEQUENCE to the owner. Phases 04 through 09 need no additional DBA grants for the web process once Phase 02 is installed. The optional offline hardware provisioner has [separate privileges](db/oracle/phase-08-provision-grants.sql). Run the migrator before starting the upgraded server. Liquibase applies the schema, constraints, indexes and runtime grants in dependency order.
 
 Provide values via a secret manager or the process environment. Never commit credentials, put passwords in JDBC URLs or pass them as command-line arguments. For a remote service use the DBA-approved encrypted JDBC Thin connection, server identity verification and trust configuration. Do not use a production database for tests.
 
@@ -166,7 +179,7 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [06A · enrollment lab](docs/phases/06a-walkthrough.md) | Verified Mofatesh enrollment, first password and end-to-end browser sign-in |
 | [07 · device credentials](docs/phases/07-walkthrough.md) | Optional device-bound WebAuthn after mobile password login |
 | [08 · Sokan login](docs/phases/08-walkthrough.md) | Sokan hardware login with shared attempt history and method-specific controls |
-| [09 · database proposal](docs/phases/09-access.md) | Account roles, effective permissions and OAuth scope eligibility |
+| [09 · access decisions](docs/phases/09-walkthrough.md) | Account roles, effective permissions and OAuth scope eligibility |
 | 10 | OAuth client registration and permitted scopes |
 | 11–16 | Authorization Server, PKCE, grant persistence, revocation, resource servers, consent and refresh |
 | 17–19 | Administration, operational hardening and OpenID Connect |

@@ -1,6 +1,6 @@
 # Phase 09 · Roles, permissions and OAuth scope eligibility
 
-**Proposed Oracle 19c design for review.** This phase answers two questions for an already authenticated account. Which application actions can the account perform? Which delegated scopes could those actions support? The result is an upper bound. Only a later authorization decision can issue a grant.
+**Approved Oracle 19c design.** See the [walkthrough](09-walkthrough.md) for code, tests and deployment. This phase answers two questions for an already authenticated account. Which application actions can the account perform? Which delegated scopes could those actions support? The result is an upper bound. Only a later authorization decision can issue a grant.
 
 Consider a Sokan operator who may read payments and approve them. A hardware login proves possession of a registered token. An explicit role assignment permits the actions. A client asking for read access should receive at most read access, even if the operator can approve payments. A mobile account belonging to the same person inherits nothing from the operator account.
 
@@ -62,7 +62,7 @@ Use ordinary indexes on (USER_ID, USER_TYPE, REVOKED_AT, ROLE_ID) and (ROLE_ID, 
 
 Match parent types and declare both foreign keys on each link. The primary keys prevent duplicate mappings. The reverse indexes support permission impact reviews and cover the second foreign key. Keep these links under reviewed, version-controlled database changes initially. An empty role grants nothing. Removing a requirement can **expand** access, so change all requirements for a scope in one transaction. Retain the policy release history separately. Assignment history alone cannot reconstruct past decisions if policy changed.
 
-## Eligibility rules to approve
+## Eligibility rules
 
 1. Require current account and authentication evidence. [BrowserPrincipal](../../dezhban-authentication/src/main/java/com/khesam/authentication/api/BrowserPrincipal.java) identifies the authenticated account and factor. Its session does not store a permission snapshot. The server remains responsible for checking [account eligibility](../../dezhban-identity/src/main/java/com/khesam/identity/api/AccountView.java) and the required login method.
 2. Collect the union of active permissions from active roles with current grants for that account. Duplicate paths count once. Revoking one role leaves a permission available if another role still grants it. Disabling a role suspends its grants. Re-enabling it restores unrevoked grants. Revoke assignments for permanent removal.
@@ -88,4 +88,4 @@ An any-of rule would let the support role alone qualify for approval. Keep separ
 - Start with no automatic grants to existing, migrated or newly enrolled accounts. Login still works. Business scopes stay unavailable until explicit assignments exist. If every verified mobile account needs baseline access, approve a named, least-privilege role and a controlled backfill before enabling that client. Never infer administrator powers from SOKAN_USER.
 - Guard destructive rollback when policy or assignment records exist, or when later client tables reference scopes. For an empty installation reverse dependencies, ending with catalogs and sequences. Keep earlier migrations intact. Prefer a forward correction once production assignments exist.
 
-**Approval requested** · Six tables, account-type-specific roles, retained grant history, explicit assignments with no automatic baseline role, and all required permissions for each business scope. No Java, SQL or Liquibase changes are included in this proposal.
+**Approved scope** · Six tables, account-type-specific roles, retained grant history, explicit assignments with no automatic baseline role, and all required permissions for each business scope.
