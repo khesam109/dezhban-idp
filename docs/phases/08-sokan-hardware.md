@@ -1,8 +1,8 @@
 # Phase 08 · Sokan hardware-token login
 
-**Database design for approval.** This branch proposes two tables in the existing DEZHBAN schema and one change to an audit constraint. There is no migration or runtime change. The scope is browser authentication for a separately provisioned SOKAN_USER. Permissions, OAuth client registration and token issuance stay in their planned phases.
+**Approved design.** See the [walkthrough](08-walkthrough.md) for running the tests, provisioning a credential and integrating the middleware. The [008 migration](../../dezhban-authentication/src/main/resources/db/changelog/authentication/008-hardware/changelog.xml) adds two tables in the existing DEZHBAN schema and widens one audit constraint. The scope is browser authentication for a separately provisioned SOKAN_USER. Permissions, OAuth client registration and token issuance stay in their planned phases.
 
-**Revised recommendation.** Keep one hardware login method for every token brand. Use the middleware already installed on company PCs. Select raw RSA or CMS through server configuration and record the selected format on each challenge. Both paths use the same company CA trust policy, external certificate validation service, account binding and session rules. The middleware's exact output and the validator's contract are still unconfirmed.
+**Decision.** Keep one hardware login method for every token brand. Use the middleware already installed on company PCs. Select raw RSA or CMS through server configuration and record the selected format on each challenge. Both paths use the same company CA trust policy, external certificate validation service, account binding and session rules. The middleware's exact output and the validator's contract are still unconfirmed.
 
 ## 1. One sign-in, three questions
 
@@ -23,7 +23,7 @@ The useful parallel with [Phase 07](07-walkthrough.md) is the order of those dec
 
 The [registry constraint](../../dezhban-authentication/src/main/resources/db/changelog/authentication/004-authenticators/sql/03-constraints.sql) already restricts HARDWARE_TOKEN to SOKAN_USER. The [existing unique pair](../../dezhban-authentication/src/main/resources/db/changelog/authentication/005-passwords/sql/01-method-key.sql) lets Oracle enforce the child method. No new method lookup, account column, sequence or password guard is needed.
 
-## 3. Proposed Oracle 19c schema
+## 3. Oracle 19c schema
 
 All fields are required unless marked optional. Times use UTC instants at microsecond precision. Common fields appear first in DDL and last in Hibernate, following the [foundation conventions](../decisions/001-foundation.md). The names below describe the review contract.
 
@@ -84,7 +84,7 @@ All fields are required unless marked optional. Times use UTC instants at micros
 - Preserve [LOGIN_SESSION_RESULT](../../dezhban-authentication/src/main/resources/db/changelog/authentication/006-browser/sql/02-constraints.sql) unchanged. Recheck account, factor, credential, trust and session age during protected use. Deny a mobile session at Sokan endpoints and a Sokan session at mobile enrollment endpoints. A valid certificate signature grants no application role.
 - Use the existing schema owner for Liquibase. The runtime needs SELECT on credentials and SELECT, INSERT and column-limited UPDATE of CONSUMED_AT and VERSION on challenges. Keep credential writes with the controlled provisioning identity. Retain insert-only runtime audit access. No cascading deletes or runtime purge privilege.
 - Begin with an expiry index and bounded maintenance deletes. Size for peak **Sokan login starts including abandoned challenges**, independent of mobile account count. Revisit UTC expiry-day range partitioning only when measured purge pressure and Oracle licensing justify it. Preserve uniqueness on ID across partitions. See the [partition review](../decisions/001-foundation.md#partitioning-decision-for-the-challenge-phase).
-- Following approval, the XML changelog would run after 007 with separate SQL for tables, constraints, indexes, the widened audit check and grants. Install the widened check before removing the old one. Reverse dependencies only on an empty installation. Refuse destructive rollback when hardware credential, challenge or audit evidence remains. Disabling the feature must preserve evidence.
+- The XML changelog runs after 007 with separate SQL for tables, constraints, indexes, the widened audit check and grants. Install the widened check before removing the old one. Reverse dependencies only on an empty installation. Refuse destructive rollback when hardware credential, challenge or audit evidence remains. Disabling the feature must preserve evidence.
 
 ## 5. Signing formats and server configuration
 
@@ -121,6 +121,6 @@ The [PKIX validation model in RFC 5280](https://www.rfc-editor.org/rfc/rfc5280#s
 
 ## 7. Review decisions
 
-**Database approval requested.** Review the two proposed tables, the challenge's SIGNATURE_FORMAT constraint, immutable RSA key uniqueness through retirement, and the widened login history check. The approved company renewal requirement is incorporated. No separate brand, CA, signature history or validation cache table is proposed.
+**Approved scope.** Two tables, the challenge's SIGNATURE_FORMAT constraint, immutable RSA key uniqueness through retirement, and the widened login history check. The approved company renewal requirement is incorporated. No separate brand, CA, signature history or validation cache table is proposed.
 
 **Compatibility evidence for the integration.** A sanitized middleware API description or synthetic example should identify the browser interface, input convention, output container and RSA parameters. A redacted validator contract should identify service authentication, certificate identifiers, path and revocation coverage, status meanings and freshness. These details determine which profiles can be enabled. Do not supply private keys, PINs, live credentials or personal certificate data.
