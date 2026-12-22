@@ -152,7 +152,7 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [06 · walkthrough](docs/phases/06-walkthrough.md) | [Browser sessions](docs/security/06-browser-sessions.md), login protection and correlation with sign-in outcomes |
 | [06A · enrollment lab](docs/phases/06a-walkthrough.md) | Verified Mofatesh enrollment, first password and end-to-end browser sign-in |
 | [07 · device credentials](docs/phases/07-walkthrough.md) | Optional device-bound WebAuthn after mobile password login |
-| 08 | Sokan hardware login with shared attempt history and method-specific controls |
+| [08 · database review](docs/phases/08-sokan-hardware.md) | Sokan hardware login with shared attempt history and method-specific controls |
 | 09–10 | Effective permissions, scope rules and client registration |
 | 11–16 | Authorization Server, PKCE, grant persistence, revocation, resource servers, consent and refresh |
 | 17–19 | Administration, operational hardening and OpenID Connect |
