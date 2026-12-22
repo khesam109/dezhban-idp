@@ -1,6 +1,7 @@
 package com.khesam.server.security.browser;
 
-import com.khesam.authentication.api.MobilePrincipal;
+import com.khesam.authentication.api.BrowserPrincipal;
+import com.khesam.authentication.api.HardwarePrincipal;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,17 +19,20 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
     static final String SOURCE = BrowserEntryFilter.class.getName() + ".source";
     private final java.time.Clock clock;
     private final boolean enrollmentEnabled;
+    private final boolean hardwareEnabled;
     private final boolean webAuthnEnabled;
     private final BrowserPolicy policy;
     private final BrowserThrottle throttle;
     private final SessionEvidenceGuard guard;
 
     public BrowserEntryFilter(BrowserPolicy policy, BrowserThrottle throttle, SessionEvidenceGuard guard) {
-        this(policy, throttle, guard, false, false, java.time.Clock.systemUTC());
+        this(policy, throttle, guard, false, false, false, java.time.Clock.systemUTC());
     }
 
     public BrowserEntryFilter(BrowserPolicy policy, BrowserThrottle throttle, SessionEvidenceGuard guard,
-                              boolean enrollmentEnabled, boolean webAuthnEnabled, java.time.Clock clock) {
+                              boolean enrollmentEnabled, boolean webAuthnEnabled, boolean hardwareEnabled,
+                              java.time.Clock clock) {
+        this.hardwareEnabled = hardwareEnabled;
         this.webAuthnEnabled = webAuthnEnabled;
         this.clock = clock;
         this.enrollmentEnabled = enrollmentEnabled;
@@ -45,9 +49,11 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
         boolean enrollment = enrollmentEnabled && Set.of("/enroll", "/enroll/password").contains(path);
         boolean device = webAuthnEnabled && post && Set.of("/webauthn/login", "/webauthn/options",
                 "/webauthn/register", "/webauthn/verify", "/webauthn/confirm", "/webauthn/revoke").contains(path);
-        boolean allowed = device || (post ? Set.of("/login", "/logout") : Set.of("/login", "/account")).contains(path);
+        boolean hardware = hardwareEnabled && (post ? Set.of("/sokan/login", "/sokan/challenge")
+                : Set.of("/sokan/login", "/sokan/account")).contains(path);
+        boolean allowed = hardware || device || (post ? Set.of("/login", "/logout") : Set.of("/login", "/account")).contains(path);
         if (!request.isSecure() || !(allowed || enrollment) || (!post && !"GET".equals(request.getMethod()))
-                || (enrollment && request.getQueryString() != null)) {
+                || ((enrollment || hardware) && request.getQueryString() != null)) {
             response.setStatus(403);
             return;
         }
@@ -56,13 +62,14 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
             response.setStatus(400);
             return;
         }
-        if (post && (request.getContentLengthLong() < 0 || request.getContentLengthLong() > (device ? 40_960 : 16_384))) {
+        if (post && (request.getContentLengthLong() < 0 || request.getContentLengthLong() > (hardware ? 49_152 : device ? 40_960 : 16_384))) {
             response.setStatus(413);
             return;
         }
         // Use the container's peer address. Forwarding headers are never parsed by the application.
-        if (path.equals("/login") || enrollment || device) {
-            byte[] tag = throttle.admit((enrollment ? "enroll/" : "") + (post ? "submit" : "form"), request.getRemoteAddr(),
+        if (path.equals("/login") || enrollment || device || hardware) {
+            byte[] tag = throttle.admit((enrollment ? "enroll/" : hardware ? "sokan/" : "")
+                    + (post ? "submit" : "form"), request.getRemoteAddr(),
                     post ? policy.submissionsPerMinute() : policy.formsPerMinute());
             if (tag == null) {
                 response.setStatus(429);
@@ -114,10 +121,10 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
                 response.setStatus(403);
                 return false;
             }
-            if (!post && path.equals("/login")) request.getSession(true);
+            if (!post && Set.of("/login", "/sokan/login").contains(path)) request.getSession(true);
             return true;
         }
-        if (state == null || !(auth.getPrincipal() instanceof MobilePrincipal proof)
+        if (state == null || !(auth.getPrincipal() instanceof BrowserPrincipal proof)
                 || !state.ready(proof.attemptId()) || !session.getId().equals(request.getRequestedSessionId())) {
             SecurityContextHolder.clearContext();
             response.setStatus(409);
@@ -129,16 +136,21 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
         }
         // Never require Oracle availability to invalidate this browser during logout.
         if (path.equals("/logout")) return true;
+        boolean sokan = proof instanceof HardwarePrincipal;
+        if (sokan != path.startsWith("/sokan/")) {
+            response.setStatus(403);
+            return false;
+        }
         if (!guard.accepts(auth)) {
             SecurityContextHolder.clearContext();
             session.invalidate();
             response.setStatus(post ? 403 : 303);
-            if (!post) response.setHeader("Location", request.getContextPath() + "/login");
+            if (!post) response.setHeader("Location", request.getContextPath() + (sokan ? "/sokan/login" : "/login"));
             return false;
         }
-        if (Set.of("/login", "/webauthn/options", "/webauthn/login").contains(path)) {
+        if (Set.of("/login", "/webauthn/options", "/webauthn/login", "/sokan/login", "/sokan/challenge").contains(path)) {
             response.setStatus(post ? 409 : 303);
-            if (!post) response.setHeader("Location", request.getContextPath() + "/account");
+            if (!post) response.setHeader("Location", request.getContextPath() + (sokan ? "/sokan/account" : "/account"));
             return false;
         }
         return true;

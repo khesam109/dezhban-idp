@@ -1,6 +1,9 @@
 package com.khesam.server.security.browser;
 
+import com.khesam.authentication.api.HardwarePrincipal;
+import com.khesam.authentication.api.PasswordPrincipal;
 import com.khesam.authentication.api.WebAuthnPrincipal;
+import com.khesam.authentication.security.hardware.HardwareAuthentication;
 import com.khesam.authentication.security.webauthn.DeviceAuthentication;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -28,9 +31,12 @@ public class BrowserSecurityContextRepository extends HttpSessionSecurityContext
             throw new IllegalStateException("Unexpected browser proof");
         }
         var minimal = SecurityContextHolder.createEmptyContext();
-        minimal.setAuthentication(login.proof instanceof WebAuthnPrincipal device
-                ? DeviceAuthentication.authenticated(device)
-                : UsernamePasswordAuthenticationToken.authenticated(login.proof, null, authentication.getAuthorities()));
+        minimal.setAuthentication(switch (login.proof) {
+            case HardwarePrincipal hardware -> HardwareAuthentication.authenticated(hardware);
+            case WebAuthnPrincipal device -> DeviceAuthentication.authenticated(device);
+            case PasswordPrincipal password -> UsernamePasswordAuthenticationToken.authenticated(
+                    password, null, authentication.getAuthorities());
+        });
         super.saveContext(minimal, request, response);
         // saveContext may legitimately do nothing if the session disappeared during verification.
         if (request.getSession(false) != login.claim.session

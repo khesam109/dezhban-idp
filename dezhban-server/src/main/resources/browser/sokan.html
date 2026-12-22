@@ -1,0 +1,44 @@
+<h1>Sokan sign in</h1>
+<p>Insert your company USB token. Confirm the login in the company middleware. Enter your PIN only in its trusted prompt.</p>
+<form method="post" action="{{root}}/sokan/login">
+<input type="hidden" name="_csrf" value="{{csrf}}">
+<input type="hidden" name="flow" value="{{flow}}">
+<button type="submit">Sign in with hardware token</button>
+</form>
+<p role="status" aria-live="polite"></p>
+<script nonce="{{nonce}}">
+(() => {
+    const form = document.querySelector('form');
+    const button = form.querySelector('button');
+    const status = document.querySelector('[role=status]');
+    const base = new URL('.', form.action);
+    async function post(path, fields) {
+        const body = new URLSearchParams(new FormData(form));
+        for (const [name, value] of Object.entries(fields)) body.set(name, value);
+        const result = await fetch(new URL(path, base), {method: 'POST', credentials: 'same-origin', body});
+        if (!result.ok) throw Error();
+        return result;
+    }
+    form.onsubmit = async event => {
+        event.preventDefault();
+        // The managed browser bridge must independently enforce the origin and local approval.
+        // Never load vendor scripts from a URL supplied by the page visitor.
+        if (typeof window.dezhbanHardware?.sign !== 'function') {
+            status.textContent = 'The company signing bridge is unavailable. Contact your administrator.';
+            return;
+        }
+        button.disabled = true;
+        try {
+            status.textContent = 'Waiting for your token…';
+            const challenge = await (await post('challenge', {})).json();
+            const {signature, certificateSha256} = await window.dezhbanHardware.sign(Object.freeze(challenge));
+            const response = await post('login', {id: challenge.id, format: challenge.format, signature, certificateSha256});
+            const destination = new URL('account', base);
+            if (!response.redirected || response.url !== destination.href) throw Error();
+            location.replace(destination);
+        } catch {
+            status.textContent = 'Sign-in failed or canceled. Try again with a fresh challenge.';
+        } finally { button.disabled = false; }
+    };
+})();
+</script>
