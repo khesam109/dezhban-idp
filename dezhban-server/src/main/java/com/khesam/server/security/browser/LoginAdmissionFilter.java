@@ -28,13 +28,15 @@ public final class LoginAdmissionFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        boolean sokan = request.getRequestURI().equals(request.getContextPath() + "/sokan/login");
         boolean device = request.getRequestURI().equals(request.getContextPath() + "/webauthn/login");
-        if (!"POST".equals(request.getMethod()) || (!device &&
+        if (!"POST".equals(request.getMethod()) || (!sokan && !device &&
                 !request.getRequestURI().equals(request.getContextPath() + "/login"))) {
             chain.doFilter(request, response);
             return;
         }
-        for (String key : device ? List.of("flow", "_csrf", "id", "rawId", "clientData",
+        for (String key : sokan ? List.of("flow", "_csrf", "id", "format", "certificateSha256", "signature")
+                : device ? List.of("flow", "_csrf", "id", "rawId", "clientData",
                 "authData", "signature", "userHandle", "attachment") : List.of("flow", "username", "password", "_csrf")) {
             var values = request.getParameterValues(key);
             if (values == null || values.length != 1) {
@@ -43,14 +45,14 @@ public final class LoginAdmissionFilter extends OncePerRequestFilter {
             }
         }
         var source = (byte[]) request.getAttribute(BrowserEntryFilter.SOURCE);
-        var claim = flows.claim(request.getSession(false), request.getParameter("flow"), source);
+        var claim = flows.claim(request.getSession(false), request.getParameter("flow"), source, sokan);
         if (claim == null) {
             response.setStatus(409);
             return;
         }
         var login = BrowserLoginCompletion.begin(request, claim);
         try {
-            if (!device && !throttle.allowIdentifier(request.getParameter("username"), policy.identifierPerMinute())) {
+            if (!sokan && !device && !throttle.allowIdentifier(request.getParameter("username"), policy.identifierPerMinute())) {
                 response.setStatus(429);
                 return;
             }

@@ -6,5 +6,5 @@ public interface SessionResults {
         CONTEXT_SAVED, FLOW_INVALIDATED, SESSION_STRATEGY_FAILED, CONTEXT_SAVE_FAILED, EVIDENCE_REJECTED
     }
 
-    void record(MobilePrincipal proof, Reason reason);
+    void record(BrowserPrincipal proof, Reason reason);
 }

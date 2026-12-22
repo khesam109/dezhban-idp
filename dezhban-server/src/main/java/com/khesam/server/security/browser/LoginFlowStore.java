@@ -7,6 +7,9 @@ import jakarta.servlet.http.HttpSession;
 import org.springframework.stereotype.Component;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
@@ -26,13 +29,46 @@ public final class LoginFlowStore {
         this.policy = policy;
     }
 
-    private record Flow(UUID correlation, Instant expires) {}
+    private static final String NONCE = KEY + ".nonce";
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    public static byte[] binding(HttpServletRequest request) {
+        var session = request.getSession(false);
+        synchronized (session) {
+            byte[] nonce = (byte[]) session.getAttribute(NONCE);
+            if (nonce == null) {
+                nonce = new byte[32];
+                RANDOM.nextBytes(nonce);
+                session.setAttribute(NONCE, nonce);
+            }
+            try {
+                return MessageDigest.getInstance("SHA-256").digest(nonce);
+            } catch (NoSuchAlgorithmException missing) {
+                throw new IllegalStateException(missing);
+            }
+        }
+    }
+
+    private record Flow(UUID correlation, Instant expires, boolean sokan) {}
 
     static final class State {
         final Map<String, Flow> forms = new HashMap<>();
         Object pending;
         UUID savedAttempt;
         Binding enrollment;
+        Instant nextHardwareWindow = Instant.MIN;
+        int hardwareIssues;
+
+        // A browser changing networks still has a bounded issuance budget across all open tabs.
+        synchronized boolean admitHardware(Instant now) {
+            if (!now.isBefore(nextHardwareWindow)) {
+                nextHardwareWindow = now.plusSeconds(60);
+                hardwareIssues = 0;
+            }
+            if (hardwareIssues >= 10) return false;
+            hardwareIssues++;
+            return true;
+        }
 
         synchronized boolean ready(UUID attempt) {
             return savedAttempt != null && savedAttempt.equals(attempt);
@@ -141,35 +177,43 @@ public final class LoginFlowStore {
         }
     }
 
-    public String start(HttpSession session) {
+    public String start(HttpSession session) { return start(session, false); }
+
+    public String start(HttpSession session, boolean sokan) {
         State state = stateFor(session);
         synchronized (state) {
             Instant now = clock.instant();
             state.forms.values().removeIf(flow -> !now.isBefore(flow.expires()));
             if (!state.anonymous() || state.forms.size() >= policy.maxFlows()) return null;
-            // The only continuation in this phase is /account. Never read a target from the form.
+            // Bind the account population at issuance. A form cannot switch login paths.
             String reference = UUID.randomUUID().toString();
-            state.forms.put(reference, new Flow(UUID.randomUUID(), now.plus(policy.flowLifetime())));
+            state.forms.put(reference, new Flow(UUID.randomUUID(), now.plus(policy.flowLifetime()), sokan));
             return reference;
         }
     }
 
-    public UUID correlation(HttpSession session, String reference) {
+    public UUID correlation(HttpSession session, String reference) { return correlation(session, reference, false); }
+
+    public UUID correlation(HttpSession session, String reference, boolean sokan) {
         State state = existing(session);
         if (state == null) return null;
         synchronized (state) {
             var flow = state.forms.get(reference);
-            return state.anonymous() && flow != null && clock.instant().isBefore(flow.expires())
-                    ? flow.correlation() : null;
+            var now = clock.instant();
+            if (!state.anonymous() || flow == null || flow.sokan() != sokan || !now.isBefore(flow.expires())) return null;
+            if (sokan && !state.admitHardware(now)) return null;
+            return flow.correlation();
         }
     }
 
-    Claim claim(HttpSession session, String reference, byte[] source) {
+    Claim claim(HttpSession session, String reference, byte[] source) { return claim(session, reference, source, false); }
+
+    Claim claim(HttpSession session, String reference, byte[] source, boolean sokan) {
         State state = existing(session);
         if (state == null) return null;
         synchronized (state) {
             var flow = state.forms.get(reference);
-            if (!state.anonymous() || flow == null || !clock.instant().isBefore(flow.expires())) return null;
+            if (!state.anonymous() || flow == null || flow.sokan() != sokan || !clock.instant().isBefore(flow.expires())) return null;
             var claim = new Claim(state, session, reference, flow, source);
             state.pending = claim.owner;
             return claim;

@@ -43,19 +43,19 @@ final class DeviceController {
     Options login(HttpServletRequest request) {
         var correlation = flows.correlation(request.getSession(false), field(request, "flow"));
         if (correlation == null) throw new WebAuthn.Denied();
-        return Options.from(devices.beginLogin(correlation, binding(request)));
+        return Options.from(devices.beginLogin(correlation, LoginFlowStore.binding(request)));
     }
 
     @PostMapping("/register")
     Options register(@AuthenticationPrincipal MobilePrincipal owner, HttpServletRequest request) {
-        return Options.from(devices.beginRegistration(owner, binding(request)));
+        return Options.from(devices.beginRegistration(owner, LoginFlowStore.binding(request)));
     }
 
     @PostMapping("/verify")
     Options verify(@AuthenticationPrincipal MobilePrincipal owner, HttpServletRequest request) {
         var creation = new WebAuthn.Creation(field(request, "id"), field(request, "rawId"),
                 field(request, "clientData"), field(request, "attestation"), field(request, "attachment"));
-        var candidate = devices.verifyRegistration(owner, binding(request), creation);
+        var candidate = devices.verifyRegistration(owner, LoginFlowStore.binding(request), creation);
         // Keep at most one bounded candidate. A newer tab supersedes the older confirmation.
         var session = request.getSession(false);
         synchronized (session) { session.setAttribute(PENDING, candidate); }
@@ -73,7 +73,7 @@ final class DeviceController {
             if (candidate != null && candidate.confirmation().id().equals(assertion.id())) session.removeAttribute(PENDING);
             else candidate = null;
         }
-        devices.confirm(owner, binding(request), candidate, assertion,
+        devices.confirm(owner, LoginFlowStore.binding(request), candidate, assertion,
                 () -> request.getSession(false) == session && request.isRequestedSessionIdValid());
     }
 

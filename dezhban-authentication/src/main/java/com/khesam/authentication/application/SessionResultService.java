@@ -1,6 +1,6 @@
 package com.khesam.authentication.application;
 
-import com.khesam.authentication.api.MobilePrincipal;
+import com.khesam.authentication.api.BrowserPrincipal;
 import com.khesam.authentication.api.SessionResults;
 import com.khesam.authentication.data.entity.LoginSessionResultEntity;
 import com.khesam.authentication.data.repository.SessionResultStore;
@@ -29,7 +29,7 @@ class SessionResultService implements SessionResults {
     }
 
     @Override
-    public void record(MobilePrincipal proof, Reason reason) {
+    public void record(BrowserPrincipal proof, Reason reason) {
         var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         try {
             // Catch failures from commit too. A timeout may mean the row already exists.

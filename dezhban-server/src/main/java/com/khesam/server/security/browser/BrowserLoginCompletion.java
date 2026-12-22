@@ -1,6 +1,7 @@
 package com.khesam.server.security.browser;
 
-import com.khesam.authentication.api.MobilePrincipal;
+import com.khesam.authentication.api.BrowserPrincipal;
+import com.khesam.authentication.api.HardwarePrincipal;
 import com.khesam.authentication.api.SessionResults;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -35,7 +36,7 @@ public final class BrowserLoginCompletion {
 
     static final class Login {
         final LoginFlowStore.Claim claim;
-        MobilePrincipal proof;
+        BrowserPrincipal proof;
         SessionResults.Reason failure = FLOW_INVALIDATED;
         boolean saved;
         boolean auditStarted;
@@ -60,7 +61,7 @@ public final class BrowserLoginCompletion {
 
     public void rotate(Authentication auth, HttpServletRequest request, HttpServletResponse response) {
         var login = current(request);
-        login.proof = (MobilePrincipal) auth.getPrincipal();
+        login.proof = (BrowserPrincipal) auth.getPrincipal();
         var claim = login.claim;
         if (!claim.current(request, clock.instant()) || !claim.originalId.equals(claim.session.getId())
                 || !claim.context.correlationId().equals(login.proof.correlationId())) {
@@ -88,7 +89,7 @@ public final class BrowserLoginCompletion {
         login.claim.publish(login.proof.attemptId());
         login.published = true;
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-        response.setHeader("Location", request.getContextPath() + "/account");
+        response.setHeader("Location", request.getContextPath() + (login.proof instanceof HardwarePrincipal ? "/sokan/account" : "/account"));
     }
 
     void abort(Login login) {
