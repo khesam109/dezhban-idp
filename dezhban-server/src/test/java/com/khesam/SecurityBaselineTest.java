@@ -68,8 +68,9 @@ class SecurityBaselineTest {
     }
 
     @Test
-    void enrollmentIsClosedWithoutExplicitConfiguration(@Autowired MockMvc mvc) throws Exception {
-        for (String path : java.util.List.of("/enroll", "/enroll/password", "/internal/mobile-enrollments")) {
+    void enrollmentAndHardwareAreClosedWithoutExplicitConfiguration(@Autowired MockMvc mvc) throws Exception {
+        for (String path : java.util.List.of("/enroll", "/enroll/password", "/internal/mobile-enrollments",
+                "/sokan/login", "/sokan/challenge", "/sokan/account")) {
             for (var method : java.util.List.of(get(path), post(path))) {
                 var response = mvc.perform(method.secure(true)).andExpect(status().isForbidden()).andReturn();
                 assertThat(response.getRequest().getSession(false)).isNull();

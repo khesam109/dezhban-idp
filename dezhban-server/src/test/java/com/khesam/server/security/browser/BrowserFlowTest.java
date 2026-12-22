@@ -47,6 +47,21 @@ class BrowserFlowTest {
                 AuthenticatorMethod.PASSWORD, AuthenticatorStatus.ACTIVE, now, null, null, 0)));
     }
 
+    @Test void hardwareChallengesShareOneSessionLimitAcrossTabsAndCannotUseMobileReferences() {
+        var mobile = flows.start(session);
+        var first = flows.start(session, true);
+        var second = flows.start(session, true);
+        assertThat(flows.claim(session, first, null)).isNull();
+        assertThat(flows.claim(session, mobile, null, true)).isNull();
+        for (int i = 0; i < 10; i++) {
+            assertThat(flows.correlation(session, i % 2 == 0 ? first : second, true)).isNotNull();
+        }
+        assertThat(flows.correlation(session, first, true)).isNull();
+        assertThat(flows.correlation(session, mobile)).isNotNull();
+        when(clock.instant()).thenReturn(now.plusSeconds(60));
+        assertThat(flows.correlation(session, second, true)).isNotNull();
+    }
+
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
 
     @Test void tabReferencesAreBoundAndRetryKeepsCorrelationButExpiresAtOriginalDeadline() {
