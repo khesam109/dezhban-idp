@@ -180,7 +180,7 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [07 · device credentials](docs/phases/07-walkthrough.md) | Optional device-bound WebAuthn after mobile password login |
 | [08 · Sokan login](docs/phases/08-walkthrough.md) | Sokan hardware login with shared attempt history and method-specific controls |
 | [09 · access decisions](docs/phases/09-walkthrough.md) | Account roles, effective permissions and OAuth scope eligibility |
-| [10 · database proposal](docs/phases/10-clients.md) | OAuth client registration and permitted scopes |
+| [10 · database proposal](docs/phases/10-clients.md) | Four client categories, delegated scopes and application provider access with `client_credentials` |
 | 11–16 | Authorization Server, PKCE, grant persistence, revocation, resource servers, consent and refresh |
 | 17–19 | Administration, operational hardening and OpenID Connect |
 
