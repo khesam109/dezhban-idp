@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="009-01-access-role-seq" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/01-access-role-seq.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/01-access-role-seq.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-02-user-role-assignment-seq" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/02-user-role-assignment-seq.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/02-user-role-assignment-seq.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-03-access-role" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/03-access-role.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/03-access-role.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-04-access-permission" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/04-access-permission.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/04-access-permission.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-05-oauth-scope" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/05-oauth-scope.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/05-oauth-scope.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-06-user-role-assignment" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/06-user-role-assignment.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/06-user-role-assignment.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-07-role-permission" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/07-role-permission.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/07-role-permission.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-08-scope-required-permission" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/08-scope-required-permission.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/08-scope-required-permission.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-09-access-role-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/09-access-role-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/09-access-role-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-10-access-permission-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/10-access-permission-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/10-access-permission-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-11-oauth-scope-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/11-oauth-scope-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/11-oauth-scope-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-12-user-role-assignment-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/12-user-role-assignment-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/12-user-role-assignment-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-13-role-permission-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/13-role-permission-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/13-role-permission-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-14-scope-required-permission-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/14-scope-required-permission-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/14-scope-required-permission-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-15-user-role-open-uk" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/15-user-role-open-uk.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/15-user-role-open-uk.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-16-user-role-account-ix" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/16-user-role-account-ix.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/16-user-role-account-ix.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-17-user-role-role-ix" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/17-user-role-role-ix.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/17-user-role-role-ix.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-18-role-permission-reverse-ix" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/18-role-permission-reverse-ix.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/18-role-permission-reverse-ix.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-19-scope-required-reverse-ix" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/19-scope-required-reverse-ix.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/19-scope-required-reverse-ix.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="009-20-runtime" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/20-runtime.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/guard.sql" relativeToChangelogFile="true" splitStatements="false"/>
+            <sqlFile path="rollback/20-runtime.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

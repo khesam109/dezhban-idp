@@ -1,0 +1,5 @@
+-- Both keys become null on revocation. Oracle omits these rows from the unique index.
+CREATE UNIQUE INDEX DEZHBAN.USER_ROLE_OPEN_UK ON DEZHBAN.USER_ROLE_ASSIGNMENT (
+    CASE WHEN REVOKED_AT IS NULL THEN USER_ID END,
+    CASE WHEN REVOKED_AT IS NULL THEN ROLE_ID END
+);
