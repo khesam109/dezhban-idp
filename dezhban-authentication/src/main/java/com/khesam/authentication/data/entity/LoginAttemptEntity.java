@@ -39,6 +39,13 @@ public class LoginAttemptEntity {
 
     protected LoginAttemptEntity() {}
 
+    public static LoginAttemptEntity device(UUID id, LoginContext context, Instant start, Instant end,
+                                            Long userId, Long keyId, LoginReason reason) {
+        var row = new LoginAttemptEntity(id, context, start, end, userId, keyId, reason);
+        row.method = "DEVICE_BOUND";
+        return row;
+    }
+
     public static LoginAttemptEntity hardware(UUID id, LoginContext context, Instant start, Instant end,
                                               Long userId, Long keyId, LoginReason reason) {
         var row = new LoginAttemptEntity(id, context, start, end, userId, keyId, reason);

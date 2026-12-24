@@ -34,6 +34,8 @@ class OracleFoundationIT {
                         "--spring.main.web-application-type=none")) {
             var jdbc = runtime.getBean(JdbcTemplate.class);
             assertSession(jdbc, "DEZHBAN_APP");
+            assertThat(runtime.getBeansOfType(com.khesam.authentication.security.devicebound.DeviceProfile.class))
+                    .as("No trusted production device verifier is configured").isEmpty();
             assertThat(jdbc.queryForObject("""
                     SELECT COUNT(*) FROM ALL_TABLES
                     WHERE OWNER = 'DEZHBAN'

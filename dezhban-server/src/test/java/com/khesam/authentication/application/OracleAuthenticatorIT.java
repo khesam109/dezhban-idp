@@ -187,7 +187,8 @@ class OracleAuthenticatorIT {
             assertThat(service.list(id)).hasSize(2);
             String insert = sql("authentication/insert");
             constraint("AUTHENTICATOR_USER_FK", () -> jdbc.update(insert, id, "MOBILE_USER", "PASSWORD", "ACTIVE"));
-            constraint("AUTHENTICATOR_METHOD_CHK", () -> jdbc.update(insert, id, "SOKAN_USER", "PASSWORD", "ACTIVE"));
+            constraint("AUTHENTICATOR_METHOD10A_CHK", () -> jdbc.update(insert, id, "SOKAN_USER", "PASSWORD", "ACTIVE"));
+            constraint("AUTHENTICATOR_METHOD10A_CHK", () -> jdbc.update(insert, id, "SOKAN_USER", "DEVICE_BOUND", "ACTIVE"));
             constraint("AUTHENTICATOR_REVOKED_CHK", () -> jdbc.update(insert, id, "SOKAN_USER", "HARDWARE_TOKEN", "REVOKED"));
             constraint("AUTHENTICATOR_REVOKED_CHK", () -> jdbc.update(sql("authentication/bad-revocation"),
                     service.list(id).getFirst().id()));
