@@ -1,6 +1,6 @@
 # Phase 10A · Native device-bound authentication
 
-**Database and architecture proposal for approval.** Add DEVICE_BOUND as a fourth authentication method for MOBILE_USER in the first-party native app. Keep password, [WebAuthn](07-webauthn.md) and Sokan hardware login intact. This phase issues no OAuth tokens, enables no new grant and creates no browser session for a native login.
+**Approved database and architecture design.** See the [implementation walkthrough](10a-walkthrough.md) for the migration sequence, additional view privilege and executable tests. Add DEVICE_BOUND as a fourth authentication method for MOBILE_USER in the first-party native app. Keep password, [WebAuthn](07-webauthn.md) and Sokan hardware login intact. This phase issues no OAuth tokens, enables no new grant and creates no browser session for a native login.
 
 ## 1. What the customer experiences
 
@@ -158,5 +158,3 @@ Start with **no trusted production profiles**. Require documented evidence and p
 - **Concurrency** — race two starts, two claims, duplicate key creation, credential revocation during verification, password replacement and account reset. Check both persisted state and history.
 - **Isolation** — revoke A while B remains usable. Confirm the broader reset invalidates both and pending earlier enrollment. Preserve password lockout, WebAuthn, Sokan and browser session behavior.
 - **Oracle** — exercise XML upgrade and guarded rollback, constraints, grants, expiry cleanup and concurrent transactions on the supported Oracle line. Verify default builds issue no OAuth tokens and expose no native login endpoints.
-
-**Approval requested** for the three tables, freshness and retry rules, targeted revocation, broader compromise reset and default-deny platform policy. Implementation, SQL and Liquibase work wait for that approval.

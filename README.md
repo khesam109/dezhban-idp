@@ -1,11 +1,11 @@
 # Dezhban
 
-Dezhban is a Java authorization server reference built one phase at a time. **Phase 10 adds the Oracle-backed OAuth client registry.** The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. OAuth token issuance is scheduled for a later phase.
+Dezhban is a Java authorization server reference built one phase at a time. **Phase 10A adds internal native device authentication and per-key revocation.** No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. OAuth token issuance is scheduled for a later phase.
 
 ## Start here
 
 - [Phase 10 walkthrough, tests and operator workflow](docs/phases/10-walkthrough.md) · [Approved client design](docs/phases/10-clients.md) · [Oracle scope changes](dezhban-access/src/main/resources/db/changelog/access/010-scope-mode) · [Client SQL and Liquibase](dezhban-clients/src/main/resources/db/changelog/clients/010-clients)
-- [Phase 10A database and architecture proposal](docs/phases/10a-device-bound.md) · [Approved native enrollment policy](docs/decisions/002-native-device-enrollment.md)
+- [Phase 10A walkthrough, code and tests](docs/phases/10a-walkthrough.md) · [Approved database design](docs/phases/10a-device-bound.md) · [Approved native enrollment policy](docs/decisions/002-native-device-enrollment.md)
 - [Phase 09 walkthrough and debugger exercises](docs/phases/09-walkthrough.md) · [Approved access design](docs/phases/09-access.md) · [Oracle SQL, rollback and Liquibase](dezhban-access/src/main/resources/db/changelog/access/009-access)
 - [Phase 08 walkthrough and integration contracts](docs/phases/08-walkthrough.md) · [Approved hardware design](docs/phases/08-sokan-hardware.md) · [Oracle SQL, rollback and Liquibase](dezhban-authentication/src/main/resources/db/changelog/authentication/008-hardware)
 - [Phase 07 walkthrough, configuration and tests](docs/phases/07-walkthrough.md) · [Device policy and limits](docs/phases/07-webauthn.md) · [Oracle SQL and Liquibase](dezhban-authentication/src/main/resources/db/changelog/authentication/007-webauthn)
@@ -35,6 +35,14 @@ mvn clean verify
 ```
 
 The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and the H2 test profile disables schema validation. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
+
+## Phase 10A · Enroll a second phone
+
+Start with the [native credential walkthrough](docs/phases/10a-walkthrough.md). A fresh password entered on the Dezhban website is sufficient to authorize enrollment. Each phone must still prove possession of a distinct, policy-compliant signing key. The server stores its public key. Registered keys can be revoked independently. WebAuthn and the existing password login remain available under their own policies.
+
+Use `mvn -pl dezhban-authentication -am -Dtest=DeviceProofTest,AuthenticatorPolicyTest -Dsurefire.failIfNoSpecifiedTests=false test` for the database-free exercises. [OracleDeviceIT](dezhban-server/src/test/java/com/khesam/authentication/application/OracleDeviceIT.java) uses real signatures, synthetic platform evidence and the existing password and session-result services. The test verifier is absent from the packaged application.
+
+Phase 10A introduces no public login route or token grant. A trusted browser return remains part of Phases 11–12. Phase 12A will review browserless OAuth integration.
 
 ## Phase 10 · Trace an OAuth client lookup
 
@@ -128,7 +136,7 @@ Start with the [Phase 03 lab](docs/phases/03-security.md). The [13 experiments](
 
 ## Connect to Oracle 19c
 
-Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. For a fresh installation run [Phase 01 grants](db/oracle/phase-01-grants.sql) and [Phase 02 grants](db/oracle/phase-02-grants.sql) in the intended PDB as the DBA. For a Phase 01 upgrade, the second file adds CREATE SEQUENCE to the owner. Phases 04 through 10 need no additional DBA grants for the web process once Phase 02 is installed. The optional offline hardware provisioner has [separate privileges](db/oracle/phase-08-provision-grants.sql). Run the migrator before starting the upgraded server. Liquibase applies the schema, constraints, indexes and runtime grants in dependency order.
+Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. For a fresh installation run [Phase 01 grants](db/oracle/phase-01-grants.sql) and [Phase 02 grants](db/oracle/phase-02-grants.sql) in the intended PDB as the DBA. For a Phase 01 upgrade, the second file adds CREATE SEQUENCE to the owner. Phases 04 through 10 need no additional DBA grants for the web process once Phase 02 is installed. For Phase 10A, apply [the owner view privilege](db/oracle/phase-10a-grants.sql) as DBA before migration. It lets the owner expose a limited projection of successful password evidence while keeping login history insert-only for DEZHBAN_APP. The optional offline hardware provisioner has [separate privileges](db/oracle/phase-08-provision-grants.sql). Run the migrator before starting the upgraded server. Liquibase applies the schema, constraints, indexes and runtime grants in dependency order.
 
 Provide values via a secret manager or the process environment. Never commit credentials, put passwords in JDBC URLs or pass them as command-line arguments. For a remote service use the DBA-approved encrypted JDBC Thin connection, server identity verification and trust configuration. Do not use a production database for tests.
 
@@ -195,7 +203,7 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [08 · Sokan login](docs/phases/08-walkthrough.md) | Sokan hardware login with shared attempt history and method-specific controls |
 | [09 · access decisions](docs/phases/09-walkthrough.md) | Account roles, effective permissions and OAuth scope eligibility |
 | [10 · client registry](docs/phases/10-walkthrough.md) | Four client categories, delegated scopes and application provider access with `client_credentials` |
-| [10A · database proposal](docs/phases/10a-device-bound.md) | Native device-bound credentials, authentication, enrollment and revocation |
+| [10A · native credentials](docs/phases/10a-walkthrough.md) | Native device-bound credentials, authentication, enrollment and revocation |
 | 11–12 | Authorization Server foundations and Authorization Code with PKCE |
 | [12A · planned](docs/decisions/002-native-device-enrollment.md) | Evaluate browserless device authentication integration with OAuth |
 | 13–16 | Grant persistence, revocation, resource servers, consent and refresh |
