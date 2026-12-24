@@ -1,10 +1,10 @@
 # Phase 12 · Authorization Code and S256 PKCE
 
-**Database proposal for review · Oracle 19c · DEZHBAN**
+**Approved database design · Oracle 19c · DEZHBAN**
 
-No implementation or migration is included. [Phase 11](11-walkthrough.md) ends at a local decision. This phase would let an approved client receive a real authorization code and exchange it once for a short-lived access JWT. Keep issuance off by default and isolated from the existing non-issuing lab.
+See the [implementation walkthrough](12-walkthrough.md) and [migration](../../dezhban-grants/src/main/resources/db/changelog/grants/012-authorization-code). [Phase 11](11-walkthrough.md) ends at a local decision. This phase lets an approved client receive a real authorization code and exchange it once for a short-lived access JWT. Keep issuance off by default and isolated from the existing non-issuing lab.
 
-## 1. Decision requested
+## 1. Storage decision
 
 I recommend **four tables and one read-only view** in the existing schema, owned by [dezhban-grants](../../dezhban-grants). Keep pending browser interactions in the existing bounded session. Make Oracle authoritative from the moment a code is issued. A client can redeem a code without the original browser, even after a server restart. No Redis dependency, second schema or change to the existing tables.
 
@@ -153,11 +153,11 @@ Require an active self-contained registration with explicit permission to skip c
 
 ## 5. Migration, operations and approval criteria
 
-The proposed XML changelog belongs under `db/changelog/grants/012-authorization-code` in the grants module, after 010a-device in the [master](../../dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml). The existing [owner view privilege](../../db/oracle/phase-10a-grants.sql) is sufficient for the projection. No new DBA privilege is proposed.
+The XML changelog lives under `db/changelog/grants/012-authorization-code` in the grants module, after 010a-device in the [master](../../dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml). The existing [owner view privilege](../../db/oracle/phase-10a-grants.sql) is sufficient for the projection. No new DBA privilege is proposed.
 
 1. Create the parent and three child tables. Apply primary, unique and check constraints, then foreign keys to the existing parents and grant. Add supporting indexes independently.
 2. Create the read-only evidence view. Grant DEZHBAN_APP SELECT and INSERT on the new tables, SELECT on the view, and UPDATE only on the two terminal code columns and two token revocation columns. No runtime deletes, DDL, raw audit reads or changes to grant identity, scopes or token content.
-3. Keep the profile disabled through migration. Supply each Oracle script, corresponding XML changeset and rollback separately after approval. Oracle DDL commits implicitly. Roll back in reverse dependency order only on an empty installation. With issued records, disable issuance, preserve data and roll forward.
+3. Keep the profile disabled through migration. The migration includes separate Oracle scripts, XML changesets and rollback files. Oracle DDL commits implicitly. Roll back in reverse dependency order only on an empty installation. With issued records, disable issuance, preserve data and roll forward.
 4. Retain the graph through the later of code and token expiry plus clock tolerance and the approved investigation window. For a disposable lab, propose 24 hours beyond that later expiry. Production retention and legal holds need an explicit policy. A maintenance account purges eligible graphs child-first in bounded batches. Preserve referenced login history. Start without partitioning. Size by daily authorization volume, scopes per grant and retention. Measure redo, cleanup time and index pressure before adding UTC range partitions. Three million registered users alone gives no write rate.
 
 ### Required evidence before acceptance
@@ -168,6 +168,6 @@ The proposed XML changelog belongs under `db/changelog/grants/012-authorization-
 - Reject mismatched clients, callbacks, PKCE inputs, changed registration versions, disabled accounts, stale factors, lost permissions and expired codes. Confirm that invalid proofs cannot revoke an unrelated token. Test unavailable hardware validation and signing services.
 - Check runtime grants, audit visibility, missing evidence, null checks, cleanup and rollback guards on Oracle 19c. Inspect logs, proxy configuration and database rows for accidental code, state, verifier, client secret or bearer retention.
 
-**Review requested.** Approve the four tables and view, the limited advance of durable grant storage, the opt-in JWT-only exchange with a five-minute ceiling, and the replay policy. Approval would cover this phase only. Production rollout, enrollment binding, refresh and broader token management remain separate decisions.
+**Approved scope.** Four tables and a view, limited durable grant storage, opt-in JWT-only exchange with a five-minute ceiling and the replay policy. Production rollout, enrollment binding, refresh and broader token management remain separate decisions.
 
 Relevant standards include [authorization code exchange and reuse](https://www.rfc-editor.org/rfc/rfc6749#section-4.1), [S256 verification](https://www.rfc-editor.org/rfc/rfc7636#section-4.6), [native app redirects](https://www.rfc-editor.org/rfc/rfc8252#section-7.2), [JWT access token profile](https://www.rfc-editor.org/rfc/rfc9068#section-2) and [OAuth security best current practice](https://www.rfc-editor.org/rfc/rfc9700).
