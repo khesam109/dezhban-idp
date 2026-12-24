@@ -5,7 +5,7 @@ Dezhban is a Java authorization server reference built one phase at a time. **Ph
 ## Start here
 
 - [Phase 10 walkthrough, tests and operator workflow](docs/phases/10-walkthrough.md) · [Approved client design](docs/phases/10-clients.md) · [Oracle scope changes](dezhban-access/src/main/resources/db/changelog/access/010-scope-mode) · [Client SQL and Liquibase](dezhban-clients/src/main/resources/db/changelog/clients/010-clients)
-- [Native device enrollment decision](docs/decisions/002-native-device-enrollment.md) · Phase 10A and 12A planning
+- [Phase 10A database and architecture proposal](docs/phases/10a-device-bound.md) · [Approved native enrollment policy](docs/decisions/002-native-device-enrollment.md)
 - [Phase 09 walkthrough and debugger exercises](docs/phases/09-walkthrough.md) · [Approved access design](docs/phases/09-access.md) · [Oracle SQL, rollback and Liquibase](dezhban-access/src/main/resources/db/changelog/access/009-access)
 - [Phase 08 walkthrough and integration contracts](docs/phases/08-walkthrough.md) · [Approved hardware design](docs/phases/08-sokan-hardware.md) · [Oracle SQL, rollback and Liquibase](dezhban-authentication/src/main/resources/db/changelog/authentication/008-hardware)
 - [Phase 07 walkthrough, configuration and tests](docs/phases/07-walkthrough.md) · [Device policy and limits](docs/phases/07-webauthn.md) · [Oracle SQL and Liquibase](dezhban-authentication/src/main/resources/db/changelog/authentication/007-webauthn)
@@ -195,7 +195,7 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [08 · Sokan login](docs/phases/08-walkthrough.md) | Sokan hardware login with shared attempt history and method-specific controls |
 | [09 · access decisions](docs/phases/09-walkthrough.md) | Account roles, effective permissions and OAuth scope eligibility |
 | [10 · client registry](docs/phases/10-walkthrough.md) | Four client categories, delegated scopes and application provider access with `client_credentials` |
-| [10A · planned](docs/decisions/002-native-device-enrollment.md) | Native device-bound credentials, authentication, enrollment and revocation |
+| [10A · database proposal](docs/phases/10a-device-bound.md) | Native device-bound credentials, authentication, enrollment and revocation |
 | 11–12 | Authorization Server foundations and Authorization Code with PKCE |
 | [12A · planned](docs/decisions/002-native-device-enrollment.md) | Evaluate browserless device authentication integration with OAuth |
 | 13–16 | Grant persistence, revocation, resource servers, consent and refresh |
