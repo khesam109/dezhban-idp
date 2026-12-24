@@ -14,7 +14,7 @@ public final class AuthenticatorPolicy {
 
     public static void requireAllowed(AccountType type, AuthenticatorMethod method) {
         boolean allowed = switch (type) {
-            case MOBILE_USER -> method == PASSWORD || method == WEBAUTHN;
+            case MOBILE_USER -> method == PASSWORD || method == WEBAUTHN || method == DEVICE_BOUND;
             case SOKAN_USER -> method == HARDWARE_TOKEN;
         };
         if (!allowed) throw new AuthenticatorException(METHOD_NOT_ALLOWED);
