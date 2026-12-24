@@ -1,6 +1,6 @@
 # Phase 11 · Spring Authorization Server foundations
 
-**Proposal for review.** This phase takes an OAuth authorization request through a real Dezhban browser login and evaluates whether that user could delegate the requested scopes to that client. The exercise ends on a local result page. Code issuance and redemption belong to Phase 12.
+**Approved design.** See the [walkthrough and test guide](11-walkthrough.md). This phase takes an OAuth authorization request through a real Dezhban browser login and evaluates whether that user could delegate the requested scopes to that client. The exercise ends on a local result page. Code issuance and redemption belong to Phase 12.
 
 ## 1. Database decision
 
@@ -21,7 +21,7 @@ An authorization code has a different lifetime and security boundary. Its exchan
 
 ## 2. Observable behavior and scope
 
-Propose an **opt-in HTTPS lab** using the Spring profile `authorization-lab` and an explicitly configured canonical HTTPS issuer. Leave ordinary deployments unchanged. A missing or malformed issuer fails lab startup. Never infer the public issuer from Host or forwarding headers. Keep the existing browser lab, Mofatesh enrollment and direct sign-in paths working.
+Use an **opt-in HTTPS lab** using the Spring profile `authorization-lab` and an explicitly configured canonical HTTPS issuer. Leave ordinary deployments unchanged. A missing or malformed issuer fails lab startup. Never infer the public issuer from Host or forwarding headers. Keep the existing browser lab, Mofatesh enrollment and direct sign-in paths working.
 
 | Client category | Allowed interaction |
 |---|---|
@@ -76,7 +76,7 @@ Example. A client permits both account reading and transfers. A customer only ha
 
 Use no-store and no-referrer on local pages and redirects. Keep query strings and credentials out of logs. Return local errors for unsupported requests, expired flows and capacity exhaustion. Fail closed on missing policy or unavailable Oracle. No redirect to a user-supplied address.
 
-## 5. Proposed code ownership after approval
+## 5. Code ownership
 
 | Package or existing component | Change |
 |---|---|
@@ -98,4 +98,4 @@ Use no-store and no-referrer on local pages and redirects. Keep query strings an
 
 Further reading includes [Spring Security filter architecture](https://docs.spring.io/spring-security/reference/7.2/servlet/architecture.html), [RFC 6749 §4.1](https://www.rfc-editor.org/rfc/rfc6749#section-4.1), [PKCE](https://www.rfc-editor.org/rfc/rfc7636), [native app redirects](https://www.rfc-editor.org/rfc/rfc8252) and the [OAuth security best current practice](https://www.rfc-editor.org/rfc/rfc9700).
 
-**Review requested.** Approve zero schema changes, the opt-in lab and its input limits, per-flow attribution, compatible session reuse and the local stopping point before issuance. Phase 12 requires its own database review before implementation.
+Phase 12 requires its own database review before implementation.
