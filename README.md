@@ -4,6 +4,7 @@ Dezhban is a Java authorization server reference built one phase at a time. **Ph
 
 ## Start here
 
+- [Phase 11 database and architecture proposal](docs/phases/11-authorization-server.md) · Spring Authorization Server request validation, login attribution and delegation checks. Awaiting review.
 - [Phase 10 walkthrough, tests and operator workflow](docs/phases/10-walkthrough.md) · [Approved client design](docs/phases/10-clients.md) · [Oracle scope changes](dezhban-access/src/main/resources/db/changelog/access/010-scope-mode) · [Client SQL and Liquibase](dezhban-clients/src/main/resources/db/changelog/clients/010-clients)
 - [Phase 10A walkthrough, code and tests](docs/phases/10a-walkthrough.md) · [Approved database design](docs/phases/10a-device-bound.md) · [Approved native enrollment policy](docs/decisions/002-native-device-enrollment.md)
 - [Phase 09 walkthrough and debugger exercises](docs/phases/09-walkthrough.md) · [Approved access design](docs/phases/09-access.md) · [Oracle SQL, rollback and Liquibase](dezhban-access/src/main/resources/db/changelog/access/009-access)
@@ -204,7 +205,8 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [09 · access decisions](docs/phases/09-walkthrough.md) | Account roles, effective permissions and OAuth scope eligibility |
 | [10 · client registry](docs/phases/10-walkthrough.md) | Four client categories, delegated scopes and application provider access with `client_credentials` |
 | [10A · native credentials](docs/phases/10a-walkthrough.md) | Native device-bound credentials, authentication, enrollment and revocation |
-| 11–12 | Authorization Server foundations and Authorization Code with PKCE |
+| [11 · proposal](docs/phases/11-authorization-server.md) | Authorization Server foundations, browser login attribution and delegation checks |
+| 12 · planned | Authorization Code issuance and exchange with S256 PKCE |
 | [12A · planned](docs/decisions/002-native-device-enrollment.md) | Evaluate browserless device authentication integration with OAuth |
 | 13–16 | Grant persistence, revocation, resource servers, consent and refresh |
 | 17–19 | Administration, operational hardening and OpenID Connect |
