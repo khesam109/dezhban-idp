@@ -16,16 +16,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Disposable PDB only. The web application still reads client and access policy as DEZHBAN_APP. */
 final class AuthorizationFixture {
-    private static final String CALLBACK = "https://app.example.org/callback";
+    static final String CALLBACK = "https://app.example.org/callback";
     private final UUID id = UUID.randomUUID();
     final String client = "app-" + id;
-    private final String scope = "fixture." + id;
+    final String scope = "fixture." + id;
     private final String role = "R_" + id.toString().replace("-", "").toUpperCase(Locale.ROOT);
     private final ClientPublisher operator;
     private final NamedParameterJdbcTemplate owner;
     private final ClientCategory category;
 
     AuthorizationFixture(JdbcTemplate audit, long user, ClientCategory category) throws IOException {
+        this(audit, user, category, null);
+    }
+
+    AuthorizationFixture(JdbcTemplate audit, long user, ClientCategory category, String secret) throws IOException {
         this.category = category;
         operator = new ClientPublisher(audit.getDataSource(), Clock.systemUTC());
         owner = new NamedParameterJdbcTemplate(audit);
@@ -35,7 +39,8 @@ final class AuthorizationFixture {
             owner.update(sql("oracle/access/" + file), params);
         }
         assertThat(owner.update(sql("access/operations/grant-role"), params)).isOne();
-        publish(0);
+        if (secret == null) publish(0);
+        else confidential(secret);
     }
 
     private static String sql(String path) throws IOException {
@@ -45,6 +50,13 @@ final class AuthorizationFixture {
     void publish(long version) {
         operator.publish(new ClientPublisher.Publication(id, version, client, "Lab", category, "urn:test:api",
                 "none", null, null, false, 90, 300, "self-contained", Set.of(CALLBACK), Set.of(scope)));
+    }
+
+    private void confidential(String secret) {
+        var hash = "{bcrypt}" + new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12).encode(secret);
+        operator.publish(new ClientPublisher.Publication(id, 0, client, "Lab", category, "urn:test:api",
+                "client_secret_basic", hash, java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).plusDays(1),
+                false, 90, 300, "self-contained", Set.of(CALLBACK), Set.of(scope)));
     }
 
     void disable() { operator.withdraw(id, 1, ClientPublisher.Withdrawal.DISABLED); }

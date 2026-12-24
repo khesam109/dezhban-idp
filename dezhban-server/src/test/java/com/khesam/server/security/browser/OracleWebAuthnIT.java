@@ -4,7 +4,8 @@ import com.khesam.DezhbanApplication;
 import com.khesam.authentication.api.*;
 import com.khesam.clients.api.ClientCategory;
 import com.khesam.identity.api.*;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
@@ -18,7 +19,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class OracleWebAuthnIT extends HttpsBrowserLab {
+class OracleWebAuthnIT extends HttpsCodeLab {
     private static final JsonMapper JSON = new JsonMapper();
     private static final int VERIFIED = 5;
 
@@ -39,7 +40,8 @@ class OracleWebAuthnIT extends HttpsBrowserLab {
         return browser.send("/webauthn/confirm", csrf + device.assertion(confirmation, VERIFIED, 1)).statusCode();
     }
 
-    @Test void deviceLifecycleOverHttps() throws Exception {
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void deviceLifecycleOverHttps(boolean issuing) throws Exception {
         assertThat(url).startsWith("jdbc:oracle:thin:");
         certificate();
         int port;
@@ -52,9 +54,9 @@ class OracleWebAuthnIT extends HttpsBrowserLab {
         try (var owner = new SpringApplicationBuilder(DezhbanApplication.class)
                 .run("--spring.profiles.active=migrate", "--spring.datasource.url=" + url);
              var app = new SpringApplicationBuilder(DezhbanApplication.class)
-                .properties(Map.of("server.ssl.key-store-password", secret))
+                .properties(signing())
                 .run("--spring.datasource.url=" + url, "--server.address=127.0.0.1", "--server.port=" + port,
-                        "--spring.profiles.active=webauthn,authorization-lab", "--dezhban.authorization.issuer=" + base, "--server.ssl.enabled=true",
+                        "--spring.profiles.active=webauthn," + (issuing ? "authorization-code" : "authorization-lab"), "--dezhban.authorization.issuer=" + base, "--server.ssl.enabled=true",
                         "--server.ssl.key-store=" + temp.resolve("https.p12").toUri(),
                         "--dezhban.webauthn.origin=" + base, "--dezhban.webauthn.rp-id=127.0.0.1",
                         "--dezhban.webauthn.profile=synthetic", "--dezhban.webauthn.version=1",
@@ -121,7 +123,14 @@ class OracleWebAuthnIT extends HttpsBrowserLab {
             var valid = options(other, "options", fields);
             var signedRequest = other.send("/webauthn/login", fields + first.assertion(valid, VERIFIED, 2));
             var destination = AuthorizationFixture.destination(signedRequest, "result");
-            assertThat(other.send(destination, null).body()).contains("Delegation checks passed", client.client);
+            String pending = null;
+            if (issuing) {
+                var value = code(other.send(destination, null));
+                verify(postToken(exchange(client, value), null), client, user.subject());
+                pending = code(other.send(AuthorizationFixture.destination(other.send(client.request(), null), "result"), null));
+            } else {
+                assertThat(other.send(destination, null).body()).contains("Delegation checks passed", client.client);
+            }
             assertThat(audit.queryForList(sql("browser/history"), user.id()).getLast().get("OAUTH_CLIENT_ID"))
                     .isEqualTo(client.client);
             assertThat(other.cookie()).isNotEqualTo(anonymous);
@@ -130,6 +139,7 @@ class OracleWebAuthnIT extends HttpsBrowserLab {
             assertThat(other.send("/webauthn/register", "_csrf=" + field(signedIn, "_csrf")).statusCode()).isEqualTo(403);
             assertThat(audit.queryForMap(sql("webauthn/history"), user.id()).get("REASON_CODE")).isEqualTo("CONTEXT_SAVED");
             assertThat(browser.send("/webauthn/revoke", csrf + "&device=" + keys.getFirst().id()).statusCode()).isEqualTo(204);
+            if (issuing) assertThat(postToken(exchange(client, pending), null).body()).contains("invalid_grant");
             assertThat(other.send("/account", null).statusCode()).isEqualTo(303);
             assertThat(audit.queryForList(sql("webauthn/events"), String.class, user.id()))
                     .contains("ISSUED", "DENIED", "CONFIRMED", "REVOKED");
