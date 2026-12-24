@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="010-clients-01-client" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/01-client.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/01-client.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="010-clients-02-client-keys" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/02-client-keys.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/02-client-keys.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="010-clients-03-grant" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/03-grant.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/03-grant.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="010-clients-04-redirect" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/04-redirect.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/04-redirect.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="010-clients-05-scope" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/05-scope.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/05-scope.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="010-clients-06-grant-keys" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/06-grant-keys.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/06-grant-keys.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="010-clients-07-redirect-keys" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/07-redirect-keys.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/07-redirect-keys.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="010-clients-08-scope-keys" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/08-scope-keys.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/08-scope-keys.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="010-clients-09-scope-index" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/09-scope-index.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/09-scope-index.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="010-clients-10-runtime" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/10-runtime.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/guard.sql" relativeToChangelogFile="true" splitStatements="false"/>
+            <sqlFile path="rollback/10-runtime.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

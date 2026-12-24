@@ -1,0 +1,20 @@
+CREATE TABLE DEZHBAN.OAUTH_CLIENT (
+    ID                            VARCHAR2(36 CHAR)             NOT NULL,
+    CREATED_AT                    TIMESTAMP(6) WITH TIME ZONE   NOT NULL,
+    MODIFIED_AT                   TIMESTAMP(6) WITH TIME ZONE,
+    NOT_BEFORE                    TIMESTAMP(6) WITH TIME ZONE,
+    VERSION                       NUMBER(19,0) DEFAULT 0        NOT NULL,
+    CLIENT_ID                     VARCHAR2(100 CHAR)            NOT NULL,
+    CLIENT_NAME                   VARCHAR2(200 CHAR)            NOT NULL,
+    STATUS                        VARCHAR2(20 CHAR) DEFAULT 'DISABLED' NOT NULL,
+    CLIENT_CATEGORY               VARCHAR2(30 CHAR)             NOT NULL,
+    ACCESS_MODE                   VARCHAR2(12 CHAR)             NOT NULL,
+    RESOURCE_AUDIENCE             VARCHAR2(255 CHAR)            NOT NULL,
+    CLIENT_AUTH_METHOD            VARCHAR2(64 CHAR)             NOT NULL,
+    SECRET_HASH                   VARCHAR2(255 CHAR),
+    SECRET_EXPIRES_AT             TIMESTAMP(6) WITH TIME ZONE,
+    REQUIRE_AUTHORIZATION_CONSENT NUMBER(1,0),
+    AUTHORIZATION_CODE_TTL_SECONDS NUMBER(3,0),
+    ACCESS_TOKEN_TTL_SECONDS      NUMBER(4,0) DEFAULT 300       NOT NULL,
+    ACCESS_TOKEN_FORMAT           VARCHAR2(20 CHAR)             NOT NULL
+);

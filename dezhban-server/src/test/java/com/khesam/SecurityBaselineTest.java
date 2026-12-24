@@ -79,6 +79,17 @@ class SecurityBaselineTest {
     }
 
     @Test
+    void clientRegistrationDoesNotEnableProtocolEndpoints(@Autowired MockMvc mvc) throws Exception {
+        for (String endpoint : java.util.List.of("/oauth2/authorize", "/oauth2/token", "/oauth2/revoke",
+                "/oauth2/introspect", "/.well-known/oauth-authorization-server")) {
+            for (var method : java.util.List.of(get(endpoint), post(endpoint))) {
+                var response = mvc.perform(method.secure(true)).andExpect(status().isForbidden()).andReturn();
+                assertThat(response.getRequest().getSession(false)).isNull();
+            }
+        }
+    }
+
+    @Test
     void cleartextRequestsCannotStartALoginFlow(@Autowired MockMvc mvc) throws Exception {
         mvc.perform(get("/login")).andExpect(status().isForbidden());
     }

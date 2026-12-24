@@ -1,0 +1,112 @@
+package com.khesam.clients.provisioning;
+
+import com.khesam.clients.api.ClientCategory;
+import com.khesam.clients.data.OracleClientRegistry;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import javax.sql.DataSource;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.sql.Types;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * For an offline, reviewed deployment job only. Deliberately not a web bean. The operator owns
+ * callback verification, API audience approval, secret delivery and the external change record.
+ */
+public final class ClientPublisher {
+    private final NamedParameterJdbcTemplate jdbc;
+    private final TransactionTemplate transactions;
+    private final OracleClientRegistry registry;
+
+    public ClientPublisher(DataSource operator, Clock clock) throws IOException {
+        jdbc = new NamedParameterJdbcTemplate(operator);
+        transactions = new TransactionTemplate(new JdbcTransactionManager(operator));
+        registry = new OracleClientRegistry(jdbc, clock);
+    }
+
+    /** Version zero creates a new registration. Supply the entire target configuration on every edit. */
+    public record Publication(UUID id, long expectedVersion, String clientId, String name, ClientCategory category,
+                              String audience, String method, String verifier, OffsetDateTime expiry, Boolean consent,
+                              Integer codeSeconds, int tokenSeconds, String format, Set<String> callbacks, Set<String> scopes) {
+        public Publication {
+            Objects.requireNonNull(id);
+            Objects.requireNonNull(category);
+            if (expectedVersion < 0) throw new IllegalArgumentException("Invalid registration version");
+            callbacks = Set.copyOf(callbacks);
+            scopes = Set.copyOf(scopes);
+        }
+
+        @Override public String toString() {
+            return "Publication[id=" + id + ", expectedVersion=" + expectedVersion + "]";
+        }
+    }
+
+    public enum Withdrawal { DISABLED, RETIRED }
+
+    public long publish(Publication change) {
+        boolean machine = change.category() == ClientCategory.APPLICATION_PROVIDER;
+        String mode = machine ? "MACHINE" : "DELEGATED";
+        String id = change.id().toString();
+        var params = new MapSqlParameterSource()
+                .addValue("id", id).addValue("version", change.expectedVersion())
+                .addValue("clientId", change.clientId()).addValue("name", change.name())
+                .addValue("category", change.category().name()).addValue("mode", mode)
+                .addValue("method", change.method()).addValue("audience", change.audience())
+                .addValue("verifier", change.verifier(), Types.VARCHAR)
+                .addValue("expiry", change.expiry(), Types.TIMESTAMP_WITH_TIMEZONE)
+                .addValue("consent", change.consent() == null ? null : change.consent() ? 1 : 0, Types.INTEGER)
+                .addValue("codeSeconds", change.codeSeconds(), Types.INTEGER)
+                .addValue("tokenSeconds", change.tokenSeconds()).addValue("format", change.format());
+        return transactions.execute(tx -> {
+            if (change.expectedVersion() == 0) jdbc.update(sql("stage"), params);
+            requireWinner(jdbc.update(sql("publish"), params));
+            replace("grant", id, mode, Set.of(machine ? "client_credentials" : "authorization_code"));
+            replace("redirect", id, mode, change.callbacks());
+            replace("scope", id, mode, change.scopes());
+
+            // Read our own uncommitted changes through the same eligibility checks as SAS. A disabled
+            // or unmapped scope must roll the entire publication back, even if other scopes are usable.
+            var result = registry.byId(id).orElseThrow(() -> new IllegalArgumentException("Unusable registration"));
+            if (!result.scopes().equals(change.scopes()) || !result.redirects().equals(change.callbacks())) {
+                throw new IllegalArgumentException("Unusable scope or callback");
+            }
+            return result.version();
+        });
+    }
+
+    public void withdraw(UUID id, long expectedVersion, Withdrawal status) {
+        transactions.executeWithoutResult(tx -> requireWinner(jdbc.update(sql("withdraw"),
+                Map.of("id", id.toString(), "version", expectedVersion, "status", status.name()))));
+    }
+
+    private void replace(String collection, String id, String mode, Set<String> items) {
+        jdbc.update(sql("clear-" + collection), Map.of("id", id));
+        String insert = sql("add-" + collection);
+        for (String item : items) {
+            jdbc.update(insert, Map.of("id", id, "mode", mode, "item", item));
+        }
+    }
+
+    private static void requireWinner(int count) {
+        if (count != 1) throw new IllegalStateException("Registration changed, retired or missing");
+    }
+
+    private static String sql(String operation) {
+        try {
+            return new ClassPathResource("clients/operations/" + operation + ".sql")
+                    .getContentAsString(StandardCharsets.UTF_8);
+        } catch (IOException missing) {
+            throw new IllegalStateException("Missing provisioning statement", missing);
+        }
+    }
+}
