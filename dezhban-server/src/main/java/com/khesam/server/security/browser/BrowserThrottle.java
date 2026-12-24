@@ -24,7 +24,7 @@ public final class BrowserThrottle {
     public BrowserThrottle(Clock clock) { this.clock = clock; }
 
     // Rotate the source pseudonym daily. Raw addresses and national IDs never become map keys.
-    synchronized byte[] admit(String scope, String input, int limit) {
+    public synchronized byte[] admit(String scope, String input, int limit) {
         long now = Math.floorDiv(clock.instant().getEpochSecond(), 60);
         try {
             if (minute != now) {

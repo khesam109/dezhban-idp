@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.catalina.session.TooManyActiveSessionsException;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -18,6 +19,7 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
     private static final System.Logger LOG = System.getLogger(BrowserEntryFilter.class.getName());
     static final String SOURCE = BrowserEntryFilter.class.getName() + ".source";
     private final java.time.Clock clock;
+    private final RequestMatcher labOrigin;
     private final boolean enrollmentEnabled;
     private final boolean hardwareEnabled;
     private final boolean webAuthnEnabled;
@@ -26,12 +28,13 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
     private final SessionEvidenceGuard guard;
 
     public BrowserEntryFilter(BrowserPolicy policy, BrowserThrottle throttle, SessionEvidenceGuard guard) {
-        this(policy, throttle, guard, false, false, false, java.time.Clock.systemUTC());
+        this(policy, throttle, guard, false, false, false, java.time.Clock.systemUTC(), null);
     }
 
     public BrowserEntryFilter(BrowserPolicy policy, BrowserThrottle throttle, SessionEvidenceGuard guard,
                               boolean enrollmentEnabled, boolean webAuthnEnabled, boolean hardwareEnabled,
-                              java.time.Clock clock) {
+                              java.time.Clock clock, RequestMatcher labOrigin) {
+        this.labOrigin = labOrigin;
         this.hardwareEnabled = hardwareEnabled;
         this.webAuthnEnabled = webAuthnEnabled;
         this.clock = clock;
@@ -51,7 +54,17 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
                 "/webauthn/register", "/webauthn/verify", "/webauthn/confirm", "/webauthn/revoke").contains(path);
         boolean hardware = hardwareEnabled && (post ? Set.of("/sokan/login", "/sokan/challenge")
                 : Set.of("/sokan/login", "/sokan/account")).contains(path);
-        boolean allowed = hardware || device || (post ? Set.of("/login", "/logout") : Set.of("/login", "/account")).contains(path);
+        boolean lab = labOrigin != null && (post ? path.equals("/authorization/cancel")
+                : Set.of("/authorization/login", "/authorization/result").contains(path));
+        if (labOrigin != null) {
+            response.setHeader("Referrer-Policy", "no-referrer");
+            response.setHeader("Cache-Control", "no-store");
+            if (!labOrigin.matches(request)) {
+                response.setStatus(403);
+                return;
+            }
+        }
+        boolean allowed = lab || hardware || device || (post ? Set.of("/login", "/logout") : Set.of("/login", "/account")).contains(path);
         if (!request.isSecure() || !(allowed || enrollment) || (!post && !"GET".equals(request.getMethod()))
                 || ((enrollment || hardware) && request.getQueryString() != null)) {
             response.setStatus(403);
@@ -67,7 +80,7 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
             return;
         }
         // Use the container's peer address. Forwarding headers are never parsed by the application.
-        if (path.equals("/login") || enrollment || device || hardware) {
+        if (lab || path.equals("/login") || enrollment || device || hardware) {
             byte[] tag = throttle.admit((enrollment ? "enroll/" : hardware ? "sokan/" : "")
                     + (post ? "submit" : "form"), request.getRemoteAddr(),
                     post ? policy.submissionsPerMinute() : policy.formsPerMinute());
@@ -108,6 +121,10 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
         // must never resolve a deferred context installed by another tab mid-request.
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null) {
+            if (path.startsWith("/authorization/") && (session == null || path.equals("/authorization/result"))) {
+                response.setStatus(409);
+                return false;
+            }
             if (path.startsWith("/enroll")) {
                 if (!post && path.equals("/enroll")) request.getSession(true);
                 return true;
@@ -136,6 +153,13 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
         }
         // Never require Oracle availability to invalidate this browser during logout.
         if (path.equals("/logout")) return true;
+        // Both populations use the same local result. Its controller spends the winning
+        // flow first, then BrowserAccess rechecks evidence. Never redirect stale OAuth to direct login.
+        if (path.startsWith("/authorization/")) {
+            if (path.equals("/authorization/result")) return true;
+            response.setStatus(409);
+            return false;
+        }
         boolean sokan = proof instanceof HardwarePrincipal;
         if (sokan != path.startsWith("/sokan/")) {
             response.setStatus(403);

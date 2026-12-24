@@ -8,6 +8,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.function.Predicate;
 
 /** Runs after CSRF and wraps strategy, context save and success handling. */
 public final class LoginAdmissionFilter extends OncePerRequestFilter {
@@ -16,9 +17,16 @@ public final class LoginAdmissionFilter extends OncePerRequestFilter {
     private final BrowserLoginCompletion completion;
     private final BrowserThrottle throttle;
     private final BrowserPolicy policy;
+    private final Predicate<AuthorizationFlow> currentClient;
 
     public LoginAdmissionFilter(LoginFlowStore flows, BrowserLoginCompletion completion,
                                 BrowserThrottle throttle, BrowserPolicy policy) {
+        this(flows, completion, throttle, policy, null);
+    }
+
+    public LoginAdmissionFilter(LoginFlowStore flows, BrowserLoginCompletion completion,
+                                BrowserThrottle throttle, BrowserPolicy policy, Predicate<AuthorizationFlow> currentClient) {
+        this.currentClient = currentClient;
         this.flows = flows;
         this.completion = completion;
         this.throttle = throttle;
@@ -52,6 +60,11 @@ public final class LoginAdmissionFilter extends OncePerRequestFilter {
         }
         var login = BrowserLoginCompletion.begin(request, claim);
         try {
+            // A disabled or changed registration must never turn into an unattributed direct login.
+            if (claim.authorization != null && (currentClient == null || !currentClient.test(claim.authorization))) {
+                response.setStatus(409);
+                return;
+            }
             if (!sokan && !device && !throttle.allowIdentifier(request.getParameter("username"), policy.identifierPerMinute())) {
                 response.setStatus(429);
                 return;

@@ -6,6 +6,9 @@ import com.khesam.authentication.security.hardware.HardwareAuthenticationProvide
 import com.khesam.authentication.security.webauthn.DeviceAuthenticationProvider;
 import com.khesam.authentication.security.PasswordAuthenticationProvider;
 import com.khesam.server.security.browser.*;
+import com.khesam.server.security.authorization.DelegationDecision;
+import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
+import com.khesam.server.security.authorization.AuthorizationRequestPolicy;
 import com.khesam.server.web.LoginController;
 import org.apache.catalina.session.StandardManager;
 import org.springframework.beans.factory.ObjectProvider;
@@ -27,7 +30,10 @@ import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
+import java.net.URI;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
@@ -55,7 +61,10 @@ class BrowserSecurityConfiguration {
             SessionEvidenceGuard guard, SessionResults results, PasswordAuthenticationProvider provider,
             BrowserSecurityContextRepository contexts, LoginController pages, HttpSessionCsrfTokenRepository csrf,
             ObjectProvider<HardwareAuthenticationProvider> tokens,
+            ObjectProvider<DelegationDecision> decisions, ObjectProvider<AuthorizationServerSettings> settings,
             ObjectProvider<DeviceAuthenticationProvider> devices, org.springframework.core.env.Environment environment) throws Exception {
+        var delegation = decisions.getIfAvailable();
+        URI issuer = delegation == null ? null : URI.create(settings.getObject().getIssuer());
         boolean enrollment = environment.matchesProfiles("enrollment & !migrate");
         var throttle = new BrowserThrottle(clock);
         var completion = new BrowserLoginCompletion(guard, results, clock, policy, csrf);
@@ -70,7 +79,7 @@ class BrowserSecurityConfiguration {
         password.setAuthenticationFailureHandler((request, response, failure) -> {
             if (failure instanceof BadCredentialsException) {
                 response.setStatus(401);
-                pages.retry(request, response, completion.reference(request));
+                pages.retry(request, response, completion.reference(request), completion.details(request).oauthClientId());
             } else {
                 response.setStatus(503);
             }
@@ -100,7 +109,10 @@ class BrowserSecurityConfiguration {
             http.addFilterAt(hardware, UsernamePasswordAuthenticationFilter.class);
         }
 
-        return http.securityMatcher("/sokan/**", "/webauthn/**", "/login", "/account", "/logout", "/enroll", "/enroll/password")
+        var paths = new ArrayList<>(List.of("/sokan/**", "/webauthn/**",
+                "/login", "/account", "/logout", "/enroll", "/enroll/password"));
+        if (delegation != null) paths.add("/authorization/**");
+        return http.securityMatcher(paths.toArray(String[]::new))
                 .securityContext(c -> c.requireExplicitSave(true).securityContextRepository(contexts))
                 .sessionManagement(m -> m.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .csrf(c -> c.csrfTokenRepository(csrf))
@@ -120,12 +132,19 @@ class BrowserSecurityConfiguration {
                         }))
                 // These are chain-local filters, never servlet Filter beans registered a second time.
                 .addFilterBefore(new BrowserEntryFilter(policy, throttle, guard, enrollment, deviceProvider != null,
-                        hardwareProvider != null, clock), CsrfFilter.class)
-                .addFilterBefore(new LoginAdmissionFilter(flows, completion, throttle, policy),
+                        hardwareProvider != null, clock, issuer == null ? null :
+                                request -> AuthorizationRequestPolicy.matchesOrigin(issuer, request)), CsrfFilter.class)
+                .addFilterBefore(new LoginAdmissionFilter(flows, completion, throttle, policy,
+                                delegation == null ? null : delegation::current),
                         UsernamePasswordAuthenticationFilter.class)
                 .addFilter(password)
-                .authorizeHttpRequests(rules -> rules
-                        .requestMatchers(HttpMethod.GET, "/login", "/sokan/login").permitAll()
+                .authorizeHttpRequests(rules -> {
+                    if (delegation != null) {
+                        rules.requestMatchers(HttpMethod.GET, "/authorization/login").anonymous()
+                                .requestMatchers(HttpMethod.POST, "/authorization/cancel").anonymous()
+                                .requestMatchers(HttpMethod.GET, "/authorization/result").authenticated();
+                    }
+                    rules.requestMatchers(HttpMethod.GET, "/login", "/sokan/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/sokan/challenge").anonymous()
                         .requestMatchers(HttpMethod.GET, "/sokan/account").hasAuthority(HardwareAuthentication.FACTOR)
                         .requestMatchers("/enroll", "/enroll/password").anonymous()
@@ -133,7 +152,8 @@ class BrowserSecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, "/webauthn/options").anonymous()
                         .requestMatchers(HttpMethod.POST, "/webauthn/register", "/webauthn/verify",
                                 "/webauthn/confirm", "/webauthn/revoke").authenticated()
-                        .anyRequest().denyAll())
+                        .anyRequest().denyAll();
+                })
                 .build();
     }
 }
