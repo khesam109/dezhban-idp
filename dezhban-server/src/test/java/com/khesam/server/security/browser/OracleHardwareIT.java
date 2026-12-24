@@ -2,6 +2,7 @@ package com.khesam.server.security.browser;
 
 import com.khesam.DezhbanApplication;
 import com.khesam.authentication.api.*;
+import com.khesam.clients.api.ClientCategory;
 import com.khesam.authentication.api.HardwareTokens.*;
 import com.khesam.authentication.application.HardwareProvisioner;
 import com.khesam.authentication.domain.HardwareDenial;
@@ -36,6 +37,7 @@ class OracleHardwareIT extends HttpsBrowserLab {
     private TestCompanyToken company;
     private String endpoint;
     private Format format;
+    private int port;
 
     /** Only the TLS transport is synthetic. Use the real HTTP client and response correlation logic. */
     private HttpsServer validator() throws Exception {
@@ -84,8 +86,9 @@ class OracleHardwareIT extends HttpsBrowserLab {
                             "spring.datasource.username", "DEZHBAN",
                             "spring.datasource.password", System.getenv("DEZHBAN_MIGRATION_PASSWORD")))));
         }
-        return app.run("--spring.profiles.active=" + (offline ? "hardware-provision" : "hardware"),
-                "--spring.datasource.url=" + url, "--server.address=127.0.0.1", "--server.port=0",
+        return app.run("--spring.profiles.active=" + (offline ? "hardware-provision" : "hardware,authorization-lab"),
+                "--spring.datasource.url=" + url, "--server.address=127.0.0.1", "--server.port=" + (offline ? 0 : port),
+                "--dezhban.authorization.issuer=https://127.0.0.1:" + port,
                 "--server.ssl.enabled=true", "--server.ssl.key-store=" + temp.resolve("https.p12").toUri(),
                 "--dezhban.hardware.trust-profile=synthetic", "--dezhban.hardware.revision=1",
                 "--dezhban.hardware.audience=https://sokan.example.org", "--dezhban.hardware.format=" + format,
@@ -125,6 +128,7 @@ class OracleHardwareIT extends HttpsBrowserLab {
         Files.write(temp.resolve("root.der"), company.root.getEncoded());
         var original = SSLContext.getDefault();
         var validator = validator();
+        try (var socket = new ServerSocket(0)) { port = socket.getLocalPort(); }
         SSLContext.setDefault(tls);
         try (var owner = new SpringApplicationBuilder(DezhbanApplication.class)
                 .run("--spring.profiles.active=migrate", "--spring.datasource.url=" + url);
@@ -157,13 +161,15 @@ class OracleHardwareIT extends HttpsBrowserLab {
             app.getBean(Passwords.class).enroll(enabled.id(), enabled.version(), PASSWORD);
             assertThatThrownBy(() -> enroll(provisioner, enabled.subject(), company.token, company.leaf))
                     .isInstanceOf(IllegalArgumentException.class);
+            var panel = new AuthorizationFixture(audit, user, ClientCategory.SOKAN);
             try (var customer = new Browser()) {
                 var form = customer.send("/login", null);
                 assertThat(customer.send("/login", form(form, nationalId, PASSWORD)).statusCode()).isEqualTo(303);
                 assertThat(customer.send("/sokan/account", null).statusCode()).isEqualTo(403);
+                assertThat(customer.send(panel.request(), null).statusCode()).isEqualTo(403);
                 assertThat(customer.send("/account", null).statusCode()).isEqualTo(200);
             }
-            var page = browser.send("/sokan/login", null);
+            var page = panel.open(browser);
             assertThat(page.body()).contains("dezhbanHardware.sign");
             var input = fields(page);
             var mobile = fields(browser.send("/login", null));
@@ -187,7 +193,10 @@ class OracleHardwareIT extends HttpsBrowserLab {
             var before = browser.cookie();
             var login = browser.send("/sokan/login", input + signed(company.sign(issue(browser, input))));
             assertThat(login.statusCode()).isEqualTo(303);
-            assertThat(login.headers().firstValue("Location")).contains("/sokan/account");
+            String destination = AuthorizationFixture.destination(login, "result");
+            assertThat(browser.send(destination, null).body()).contains("Delegation checks passed", panel.client);
+            assertThat(audit.queryForList(sql("browser/history"), user).getLast().get("OAUTH_CLIENT_ID"))
+                    .isEqualTo(panel.client);
             assertThat(browser.cookie()).isNotEqualTo(before);
             assertThat(browser.send("/sokan/account", null).body()).contains("Sokan hardware sign-in verified");
             assertThat(browser.send("/account", null).statusCode()).isEqualTo(403);

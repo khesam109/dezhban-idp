@@ -32,7 +32,18 @@
             status.textContent = 'Waiting for your token…';
             const challenge = await (await post('challenge', {})).json();
             const {signature, certificateSha256} = await window.dezhbanHardware.sign(Object.freeze(challenge));
-            const response = await post('login', {id: challenge.id, format: challenge.format, signature, certificateSha256});
+            const answer = {id: challenge.id, format: challenge.format, signature, certificateSha256};
+            // fetch would follow and consume the one-use lab result before the browser navigates.
+            if (document.querySelector('[data-authorization]')) {
+                for (const [name, value] of Object.entries(answer)) {
+                    const input = document.createElement('input');
+                    Object.assign(input, {type: 'hidden', name, value});
+                    form.append(input);
+                }
+                form.submit();
+                return;
+            }
+            const response = await post('login', answer);
             const destination = new URL('account', base);
             if (!response.redirected || response.url !== destination.href) throw Error();
             location.replace(destination);

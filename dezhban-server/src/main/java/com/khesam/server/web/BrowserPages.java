@@ -23,6 +23,16 @@ final class BrowserPages {
         return new ClassPathResource("browser/" + name + ".html").getContentAsString(StandardCharsets.UTF_8);
     }
 
+    static String withClient(String form, String clientId) {
+        return "<p data-authorization>Authorization lab · " + HtmlUtils.htmlEscape(clientId) + "</p>" + form + """
+                <form method="post" action="{{root}}/authorization/cancel">
+                <input type="hidden" name="_csrf" value="{{csrf}}">
+                <input type="hidden" name="flow" value="{{flow}}">
+                <button type="submit">Cancel request</button>
+                </form>
+                """;
+    }
+
     void render(HttpServletRequest request, HttpServletResponse response, String content) throws IOException {
         var csrf = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
         String nonce = UUID.randomUUID().toString().replace("-", "");

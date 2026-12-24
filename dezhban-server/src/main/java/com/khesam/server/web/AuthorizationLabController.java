@@ -1,0 +1,80 @@
+package com.khesam.server.web;
+
+import com.khesam.authentication.api.BrowserPrincipal;
+import com.khesam.server.security.authorization.DelegationDecision;
+import com.khesam.server.security.browser.LoginFlowStore;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.annotation.Profile;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.util.HtmlUtils;
+
+import java.io.IOException;
+
+@Controller
+@Profile("authorization-lab & !migrate & !hardware-provision")
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@RequestMapping("/authorization")
+final class AuthorizationLabController {
+    private final LoginFlowStore flows;
+    private final BrowserPages pages;
+    private final DelegationDecision decision;
+    private final String mobile;
+    private final String sokan;
+
+    AuthorizationLabController(LoginFlowStore flows, BrowserPages pages, DelegationDecision decision,
+                               LoginController login) throws IOException {
+        this.flows = flows;
+        this.pages = pages;
+        this.decision = decision;
+        mobile = login.mobileForm();
+        sokan = BrowserPages.template("sokan");
+    }
+
+    private static String reference(HttpServletRequest request) {
+        var values = request.getParameterValues("flow");
+        return values != null && values.length == 1 && values[0].length() == 36 ? values[0] : null;
+    }
+
+    @GetMapping("/login")
+    void login(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        var reference = reference(request);
+        var flow = flows.interaction(request.getSession(false), reference, false);
+        if (flow == null || !decision.current(flow)) {
+            response.setStatus(409);
+            return;
+        }
+        String form = BrowserPages.withClient(flow.sokan() ? sokan : mobile, flow.clientId());
+        pages.render(request, response, form.replace("{{flow}}", reference));
+    }
+
+    @PostMapping("/cancel")
+    void cancel(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (flows.interaction(request.getSession(false), reference(request), true) == null) {
+            response.setStatus(409);
+            return;
+        }
+        pages.render(request, response, "<h1>Request canceled</h1><p>Return to your application to start again.</p>");
+    }
+
+    @GetMapping("/result")
+    void result(HttpServletRequest request, HttpServletResponse response, Authentication authentication) throws IOException {
+        var proof = (BrowserPrincipal) authentication.getPrincipal();
+        var flow = flows.consume(request.getSession(false), reference(request), proof.attemptId());
+        if (flow == null) {
+            response.setStatus(409);
+            return;
+        }
+        boolean allowed = decision.permits(flow, authentication);
+        if (!allowed) response.setStatus(403);
+        String title = allowed ? "Delegation checks passed" : "Delegation denied";
+        pages.render(request, response, "<h1>" + title + "</h1><p>Client " + HtmlUtils.htmlEscape(flow.clientId())
+                + "</p><p>Authorization lab only. No code or token was issued.</p>");
+    }
+
+    @ExceptionHandler(RuntimeException.class)
+    void unavailable(HttpServletResponse response) { response.setStatus(503); }
+}

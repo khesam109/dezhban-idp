@@ -3,6 +3,7 @@ package com.khesam.server.security.browser;
 import com.khesam.authentication.api.BrowserPrincipal;
 import com.khesam.authentication.api.HardwarePrincipal;
 import com.khesam.authentication.api.SessionResults;
+import com.khesam.authentication.api.LoginContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.Authentication;
@@ -55,7 +56,7 @@ public final class BrowserLoginCompletion {
         return (Login) request.getAttribute(KEY);
     }
 
-    public Object details(HttpServletRequest request) { return current(request).claim.context; }
+    public LoginContext details(HttpServletRequest request) { return current(request).claim.context; }
 
     public String reference(HttpServletRequest request) { return current(request).claim.reference; }
 
@@ -89,7 +90,9 @@ public final class BrowserLoginCompletion {
         login.claim.publish(login.proof.attemptId());
         login.published = true;
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-        response.setHeader("Location", request.getContextPath() + (login.proof instanceof HardwarePrincipal ? "/sokan/account" : "/account"));
+        String destination = login.proof instanceof HardwarePrincipal ? "/sokan/account" : "/account";
+        if (login.claim.authorization != null) destination = "/authorization/result?flow=" + login.claim.reference;
+        response.setHeader("Location", request.getContextPath() + destination);
     }
 
     void abort(Login login) {

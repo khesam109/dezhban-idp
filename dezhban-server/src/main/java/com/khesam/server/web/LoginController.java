@@ -47,10 +47,14 @@ public final class LoginController {
         pages.render(request, response, form.replace("{{error}}", "").replace("{{flow}}", reference));
     }
 
-    public void retry(HttpServletRequest request, HttpServletResponse response, String reference) throws IOException {
+    String mobileForm() { return form.replace("{{error}}", ""); }
+
+    public void retry(HttpServletRequest request, HttpServletResponse response, String reference,
+                      String clientId) throws IOException {
         // Only the previously claimed server-generated UUID is reused. Never echo a submitted identifier.
-        pages.render(request, response, form.replace("{{flow}}", reference).replace("{{error}}",
-                "<p role=\"alert\">Sign-in failed. Check your details or try again later.</p>"));
+        String retry = form.replace("{{error}}", "<p role=\"alert\">Sign-in failed. Check your details or try again later.</p>");
+        if (clientId != null) retry = BrowserPages.withClient(retry, clientId);
+        pages.render(request, response, retry.replace("{{flow}}", reference));
     }
 
     @GetMapping("/account")

@@ -49,12 +49,14 @@ public final class LoginFlowStore {
         }
     }
 
-    private record Flow(UUID correlation, Instant expires, boolean sokan) {}
+    private record Flow(UUID correlation, Instant expires, boolean sokan, AuthorizationFlow authorization) {}
+    private record Continuation(String reference, UUID attempt, AuthorizationFlow authorization) {}
 
     static final class State {
         final Map<String, Flow> forms = new HashMap<>();
         Object pending;
         UUID savedAttempt;
+        Continuation result;
         Binding enrollment;
         Instant nextHardwareWindow = Instant.MIN;
         int hardwareIssues;
@@ -87,6 +89,7 @@ public final class LoginFlowStore {
         final HttpSession session;
         final String reference;
         final LoginContext context;
+        final AuthorizationFlow authorization;
         final Instant expires;
         final String originalId;
 
@@ -94,7 +97,8 @@ public final class LoginFlowStore {
             this.state = state;
             this.session = session;
             this.reference = reference;
-            this.context = new LoginContext(flow.correlation(), null, source);
+            this.authorization = flow.authorization();
+            this.context = new LoginContext(flow.correlation(), authorization == null ? null : authorization.clientId(), source);
             this.expires = flow.expires();
             this.originalId = session.getId();
         }
@@ -109,6 +113,9 @@ public final class LoginFlowStore {
         void publish(UUID attempt) {
             synchronized (state) {
                 if (state.pending != owner || session.getAttribute(KEY) != state) throw new IllegalStateException();
+                // Transfer just the winning form while publishing the rotated session. A second
+                // tab can neither replace this destination nor reuse its losing form.
+                if (authorization != null) state.result = new Continuation(reference, attempt, authorization);
                 state.forms.clear();
                 state.savedAttempt = attempt;
                 state.pending = null;
@@ -180,6 +187,14 @@ public final class LoginFlowStore {
     public String start(HttpSession session) { return start(session, false); }
 
     public String start(HttpSession session, boolean sokan) {
+        return start(session, sokan, null);
+    }
+
+    public String start(HttpSession session, AuthorizationFlow authorization) {
+        return start(session, authorization.sokan(), authorization);
+    }
+
+    private String start(HttpSession session, boolean sokan, AuthorizationFlow authorization) {
         State state = stateFor(session);
         synchronized (state) {
             Instant now = clock.instant();
@@ -187,8 +202,49 @@ public final class LoginFlowStore {
             if (!state.anonymous() || state.forms.size() >= policy.maxFlows()) return null;
             // Bind the account population at issuance. A form cannot switch login paths.
             String reference = UUID.randomUUID().toString();
-            state.forms.put(reference, new Flow(UUID.randomUUID(), now.plus(policy.flowLifetime()), sokan));
+            Instant expires = authorization == null ? now.plus(policy.flowLifetime()) : authorization.expires();
+            if (!now.isBefore(expires)) return null;
+            state.forms.put(reference, new Flow(UUID.randomUUID(), expires, sokan, authorization));
             return reference;
+        }
+    }
+
+    public AuthorizationFlow interaction(HttpSession session, String reference, boolean cancel) {
+        var state = existing(session);
+        if (state == null) return null;
+        synchronized (state) {
+            var form = state.forms.get(reference);
+            if (!state.anonymous() || form == null || form.authorization() == null) return null;
+            var expired = !clock.instant().isBefore(form.expires());
+            if (expired || cancel) state.forms.remove(reference);
+            return expired ? null : form.authorization();
+        }
+    }
+
+    /** Reusing an already published context must never manufacture a second login attempt. */
+    public String resume(HttpSession session, UUID attempt, AuthorizationFlow flow) {
+        var state = existing(session);
+        if (state == null) return null;
+        synchronized (state) {
+            var now = clock.instant();
+            if (!state.ready(attempt) || !now.isBefore(flow.expires())
+                    || (state.result != null && now.isBefore(state.result.authorization().expires()))) return null;
+            String reference = UUID.randomUUID().toString();
+            state.result = new Continuation(reference, attempt, flow);
+            return reference;
+        }
+    }
+
+    public AuthorizationFlow consume(HttpSession session, String reference, UUID attempt) {
+        var state = existing(session);
+        if (state == null) return null;
+        synchronized (state) {
+            var result = state.result;
+            if (result == null || !state.ready(attempt) || !result.attempt().equals(attempt)
+                    || !result.reference().equals(reference)) return null;
+            // Spend before going to Oracle. A timeout or denial cannot be replayed.
+            state.result = null;
+            return clock.instant().isBefore(result.authorization().expires()) ? result.authorization() : null;
         }
     }
 

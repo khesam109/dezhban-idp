@@ -1,9 +1,10 @@
 # Dezhban
 
-Dezhban is a Java authorization server reference built one phase at a time. **Phase 10A adds internal native device authentication and per-key revocation.** No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. OAuth token issuance is scheduled for a later phase.
+Dezhban is a Java authorization server reference built one phase at a time. **Phase 11 connects Spring Authorization Server request validation to browser login in an opt-in HTTPS lab.** No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. OAuth token issuance is scheduled for a later phase.
 
 ## Start here
 
+- [Phase 11 authorization walkthrough, debugger stops and tests](docs/phases/11-walkthrough.md) · [Approved design and database decision](docs/phases/11-authorization-server.md)
 - [Phase 10 walkthrough, tests and operator workflow](docs/phases/10-walkthrough.md) · [Approved client design](docs/phases/10-clients.md) · [Oracle scope changes](dezhban-access/src/main/resources/db/changelog/access/010-scope-mode) · [Client SQL and Liquibase](dezhban-clients/src/main/resources/db/changelog/clients/010-clients)
 - [Phase 10A walkthrough, code and tests](docs/phases/10a-walkthrough.md) · [Approved database design](docs/phases/10a-device-bound.md) · [Approved native enrollment policy](docs/decisions/002-native-device-enrollment.md)
 - [Phase 09 walkthrough and debugger exercises](docs/phases/09-walkthrough.md) · [Approved access design](docs/phases/09-access.md) · [Oracle SQL, rollback and Liquibase](dezhban-access/src/main/resources/db/changelog/access/009-access)
@@ -25,7 +26,7 @@ Dezhban is a Java authorization server reference built one phase at a time. **Ph
 - [DBA bootstrap grants](db/oracle/phase-01-grants.sql)
 - [Liquibase master changelog](dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml)
 
-Use a JDK 25 and Maven 3.9.x. The reference build used JDK 25.0.5 and Maven 3.9.16. Boot 4.2.0 manages Spring Security 7.2.0, Hibernate, the Oracle JDBC driver and Liquibase. Maven resolves the exact versions in the Boot dependency management POM. Phase 10 uses the authorization server library for its client model and repository. No OAuth protocol endpoints are enabled.
+Use a JDK 25 and Maven 3.9.x. The reference build used JDK 25.0.5 and Maven 3.9.16. Boot 4.2.0 manages Spring Security 7.2.0, Hibernate, the Oracle JDBC driver and Liquibase. Maven resolves the exact versions in the Boot dependency management POM. OAuth protocol endpoints remain disabled by default. Phase 11 reuses the Phase 10 client registry and the existing Phase 10A schema and grants.
 
 From the repository root, check the JDK Maven actually uses and run the build.
 
@@ -35,6 +36,16 @@ mvn clean verify
 ```
 
 The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and the H2 test profile disables schema validation. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
+
+## Phase 11 · Follow an authorization request
+
+Start with [the lab tests](dezhban-server/src/test/java/com/khesam/AuthorizationLabTest.java). Trace how Spring validates the registered callback, requested scopes and S256 challenge. Then see how Dezhban records the client for each login attempt and rechecks access after authentication. A successful login can still end in a denied delegation.
+
+```sh
+mvn -pl dezhban-server -am -Dtest=AuthorizationLabTest,BrowserFlowTest,SecurityBaselineTest -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+The [walkthrough](docs/phases/11-walkthrough.md) includes an HTTPS example, debugger stops and [Oracle integration tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleAuthorizationIT.java). For isolated testing, enable `authorization-lab` with an explicit HTTPS origin in `DEZHBAN_AUTHORIZATION_ISSUER`. Only GET `/oauth2/authorize` is exposed as an OAuth endpoint. The browser stays on Dezhban for a one-use local decision. The lab issues no codes or tokens and never redirects to a client. Keep it disabled in production.
 
 ## Phase 10A · Enroll a second phone
 
@@ -187,7 +198,7 @@ Follow the [Phase 05A lab](docs/phases/05a-walkthrough.md) for the approved mani
 
 ## Password deployment checks
 
-Before enabling any login traffic, review the [Phase 05 deployment checklist](docs/phases/05-walkthrough.md). Provision a private durable directory for emergency audit markers and set `DEZHBAN_AUDIT_EMERGENCY_DIRECTORY` to its absolute path. Reconcile incomplete Phase 04 test registrations, benchmark Argon2id and configure audit retention, restricted readers and alerting. The provider accepts trusted server-side login context. The browser adds local throttles. Size the session cap, configure upstream limits and verify the TLS and source address topology before exposing the service. OAuth client resolution belongs to the authorization phase.
+Before enabling any login traffic, review the [Phase 05 deployment checklist](docs/phases/05-walkthrough.md). Provision a private durable directory for emergency audit markers and set `DEZHBAN_AUDIT_EMERGENCY_DIRECTORY` to its absolute path. Reconcile incomplete Phase 04 test registrations, benchmark Argon2id and configure audit retention, restricted readers and alerting. The provider accepts trusted server-side login context. The browser adds local throttles. Size the session cap, configure upstream limits and verify the TLS and source address topology before exposing the service. Only the lab can attach a validated OAuth client to a browser login. Direct logins retain a null client identifier.
 
 ## Learning sequence
 
@@ -204,7 +215,8 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [09 · access decisions](docs/phases/09-walkthrough.md) | Account roles, effective permissions and OAuth scope eligibility |
 | [10 · client registry](docs/phases/10-walkthrough.md) | Four client categories, delegated scopes and application provider access with `client_credentials` |
 | [10A · native credentials](docs/phases/10a-walkthrough.md) | Native device-bound credentials, authentication, enrollment and revocation |
-| 11–12 | Authorization Server foundations and Authorization Code with PKCE |
+| [11 · authorization lab](docs/phases/11-walkthrough.md) | Authorization Server foundations, browser login attribution and delegation checks |
+| 12 · planned | Authorization Code issuance and exchange with S256 PKCE |
 | [12A · planned](docs/decisions/002-native-device-enrollment.md) | Evaluate browserless device authentication integration with OAuth |
 | 13–16 | Grant persistence, revocation, resource servers, consent and refresh |
 | 17–19 | Administration, operational hardening and OpenID Connect |

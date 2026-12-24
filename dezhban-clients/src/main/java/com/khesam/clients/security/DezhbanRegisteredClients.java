@@ -16,6 +16,10 @@ import java.time.Duration;
 /** Protocol view only. Dezhban's account, audience and scope rules still apply before issuance. */
 @Component
 public final class DezhbanRegisteredClients implements RegisteredClientRepository {
+    // Carry only nonsecret provenance from the same statement snapshot as SAS callbacks and scopes.
+    public static final String REVISION = "dezhban.registration.version";
+    public static final String CATEGORY = "dezhban.registration.category";
+
     private final OracleClientRegistry registry;
 
     public DezhbanRegisteredClients(OracleClientRegistry registry) {
@@ -49,6 +53,7 @@ public final class DezhbanRegisteredClients implements RegisteredClientRepositor
                 .redirectUris(values -> values.addAll(row.redirects()))
                 .scopes(values -> values.addAll(row.scopes()))
                 .clientSettings(ClientSettings.builder().requireProofKey(!machine)
+                        .setting(REVISION, row.version()).setting(CATEGORY, row.category().name())
                         .requireAuthorizationConsent(Boolean.TRUE.equals(row.consent())).build())
                 .tokenSettings(tokens.build());
         // SAS defaults an omitted method to client_secret_basic, even for an installed app.
