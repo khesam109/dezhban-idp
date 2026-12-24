@@ -2,6 +2,7 @@ package com.khesam.server.security.browser;
 
 import com.khesam.authentication.api.*;
 import com.khesam.identity.api.*;
+import com.khesam.clients.api.ClientCategory;
 import org.junit.jupiter.api.*;
 import org.springframework.mock.web.*;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -96,6 +97,46 @@ class BrowserFlowTest {
             for (var task : tasks) task.get(10, TimeUnit.SECONDS);
         }
         assertThat(winners.get()).isOne();
+    }
+
+    @Test void authorizationContinuationIsBoundToOneAttemptAndOriginalDeadline() {
+        var flow = new AuthorizationFlow(UUID.randomUUID(), "mobile-one", 1, ClientCategory.FIRST_PARTY_MOBILE,
+                "https://mobile.example/callback", Set.of("read"), now, now.plusSeconds(5));
+        String reference = flows.start(session, flow);
+        String direct = flows.start(session);
+        assertThat(flows.interaction(session, direct, true)).isNull();
+        assertThat(flows.claim(session, reference, null, true)).isNull();
+        var claim = flows.claim(session, reference, null);
+        assertThat(claim.context.oauthClientId()).isEqualTo("mobile-one");
+        assertThat(flows.interaction(session, reference, true)).isNull();
+        UUID saved = UUID.randomUUID();
+        claim.publish(saved);
+        assertThat(flows.resume(session, saved, flow)).isNull();
+        assertThat(flows.consume(session, reference, UUID.randomUUID())).isNull();
+        assertThat(flows.consume(session, direct, saved)).isNull();
+        when(clock.instant()).thenReturn(now.plusSeconds(5));
+        assertThat(flows.consume(session, reference, saved)).isNull();
+        assertThat(flows.resume(session, saved, flow)).isNull();
+    }
+
+    @Test void concurrentResultsCanOnlySpendOnePublishedContinuation() throws Exception {
+        var flow = new AuthorizationFlow(UUID.randomUUID(), "panel", 2, ClientCategory.SOKAN,
+                "https://panel.example/callback", Set.of("read"), now, now.plusSeconds(10));
+        var reference = flows.start(session, flow);
+        assertThat(flows.claim(session, reference, null)).isNull();
+        var saved = UUID.randomUUID();
+        flows.claim(session, reference, null, true).publish(saved);
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            Callable<Boolean> take = () -> {
+                barrier.await(5, TimeUnit.SECONDS);
+                return flows.consume(session, reference, saved) != null;
+            };
+            var a = pool.submit(take);
+            var b = pool.submit(take);
+            assertThat(List.of(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
     }
 
     @Test void capsFormsAndNormalizesThrottleKeys() {

@@ -27,6 +27,11 @@ class ModuleBoundariesTest {
 
         slices().matching("com.khesam.(*)..").should().beFreeOfCycles().check(classes);
 
+        // The protocol adapts browser state. Browser login must also work without the SAS lab.
+        noClasses().that().resideInAPackage("com.khesam.server.security.browser..")
+                .should().dependOnClassesThat().resideInAPackage("com.khesam.server.security.authorization..")
+                .check(classes);
+
         var apiDependencies = Map.of(
                 IdentityModule.class, "",
                 AuthenticationModule.class, "com.khesam.identity.api..",

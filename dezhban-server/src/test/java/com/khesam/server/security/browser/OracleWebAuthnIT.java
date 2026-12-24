@@ -2,6 +2,7 @@ package com.khesam.server.security.browser;
 
 import com.khesam.DezhbanApplication;
 import com.khesam.authentication.api.*;
+import com.khesam.clients.api.ClientCategory;
 import com.khesam.identity.api.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -53,7 +54,7 @@ class OracleWebAuthnIT extends HttpsBrowserLab {
              var app = new SpringApplicationBuilder(DezhbanApplication.class)
                 .properties(Map.of("server.ssl.key-store-password", secret))
                 .run("--spring.datasource.url=" + url, "--server.address=127.0.0.1", "--server.port=" + port,
-                        "--spring.profiles.active=webauthn", "--server.ssl.enabled=true",
+                        "--spring.profiles.active=webauthn,authorization-lab", "--dezhban.authorization.issuer=" + base, "--server.ssl.enabled=true",
                         "--server.ssl.key-store=" + temp.resolve("https.p12").toUri(),
                         "--dezhban.webauthn.origin=" + base, "--dezhban.webauthn.rp-id=127.0.0.1",
                         "--dezhban.webauthn.profile=synthetic", "--dezhban.webauthn.version=1",
@@ -100,7 +101,8 @@ class OracleWebAuthnIT extends HttpsBrowserLab {
                     .filter(r -> r.method() == AuthenticatorMethod.WEBAUTHN).toList();
             assertThat(keys).hasSize(2);
 
-            var fields = loginFields(other.send("/login", null));
+            var client = new AuthorizationFixture(audit, user.id(), ClientCategory.FIRST_PARTY_MOBILE);
+            var fields = loginFields(client.open(other));
             var anonymous = other.cookie();
             for (int flags : List.of(1, 4, 13, 21, 29)) {
                 var challenge = options(other, "options", fields);
@@ -117,7 +119,11 @@ class OracleWebAuthnIT extends HttpsBrowserLab {
             assertThat(other.send("/webauthn/login", fields + signed + "AA").statusCode()).isEqualTo(401);
             assertThat(other.send("/webauthn/login", fields + signed).statusCode()).isEqualTo(401);
             var valid = options(other, "options", fields);
-            assertThat(other.send("/webauthn/login", fields + first.assertion(valid, VERIFIED, 2)).statusCode()).isEqualTo(303);
+            var signedRequest = other.send("/webauthn/login", fields + first.assertion(valid, VERIFIED, 2));
+            var destination = AuthorizationFixture.destination(signedRequest, "result");
+            assertThat(other.send(destination, null).body()).contains("Delegation checks passed", client.client);
+            assertThat(audit.queryForList(sql("browser/history"), user.id()).getLast().get("OAUTH_CLIENT_ID"))
+                    .isEqualTo(client.client);
             assertThat(other.cookie()).isNotEqualTo(anonymous);
             var signedIn = other.send("/account", null);
             assertThat(signedIn.body()).contains("Revoke and sign out").doesNotContain("Enable quicker");
