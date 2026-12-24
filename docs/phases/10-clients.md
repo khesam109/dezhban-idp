@@ -1,6 +1,6 @@
 # Phase 10 · OAuth client registration and permitted scopes
 
-**Revised Oracle 19c design for review.** Dezhban has four business categories. The earlier proposal assumed every registration served a signed-in user. An application provider can act independently of any user, so the registry and scope catalog need to distinguish those two paths. This revision proposes four new tables and an amendment to two [Phase 09 tables](09-access.md). No schema or runtime changes have been applied.
+**Approved Oracle 19c design.** See the [walkthrough](10-walkthrough.md) for the implementation and release checks. Dezhban has four business categories. The earlier proposal assumed every registration served a signed-in user. An application provider can act independently of any user, so the registry and scope catalog need to distinguish those two paths. This revision adds four tables and amends two [Phase 09 tables](09-access.md).
 
 ## 1. Four client categories
 
@@ -101,11 +101,11 @@ Each child has three mandatory columns. The first two form its primary key. CLIE
 - Use binary comparison semantics for identifiers, callbacks and scopes. Check callback key byte limits on the target PDB with its actual character set and block size. The proposed ASCII restriction bounds a 1,000-character URI to 1,000 bytes in AL32UTF8. No prefix uniqueness, truncation or partitioning.
 - Grants and callbacks are owned value collections. The scope link carries scalar codes across modules. No lazy navigation to an access entity or duplicate status and description fields.
 
-### Phase 09 amendment requiring approval
+### Approved Phase 09 amendment
 
 Today [the user eligibility query](../../dezhban-access/src/main/resources/access/effective-access.sql) excludes scopes with zero required permissions. Preserve that fail-closed rule. **An empty permission mapping must never mean that a service may use the scope.** It might simply be an unfinished customer scope.
 
-| Existing table | Proposed additive change |
+| Existing table | Additive change |
 |---|---|
 | [OAUTH_SCOPE](../../dezhban-access/src/main/resources/db/changelog/access/009-access/sql/05-oauth-scope.sql) | Append ACCESS_MODE VARCHAR2(12 CHAR), mandatory, checked DELEGATED or MACHINE. Backfill existing rows as DELEGATED. Keep SCOPE_CODE as the primary key and add a unique (SCOPE_CODE, ACCESS_MODE) pair for the new FKs. Require an explicit mode for new scopes. |
 | [SCOPE_REQUIRED_PERMISSION](../../dezhban-access/src/main/resources/db/changelog/access/009-access/sql/08-scope-required-permission.sql) | Append mandatory ACCESS_MODE VARCHAR2(12 CHAR), default and check DELEGATED. Backfill existing rows. Replace the single-column scope FK with a validated composite scope FK. Keep the primary key and permission FK. |
@@ -143,7 +143,7 @@ Checked the [published 7.2.0 source archive](https://repo.maven.apache.org/maven
 
 For the protocol rationale see [native app redirects and the external browser](https://www.rfc-editor.org/rfc/rfc8252#section-7.2), [PKCE](https://www.rfc-editor.org/rfc/rfc7636#section-4.2) and [OAuth security best current practice](https://www.rfc-editor.org/rfc/rfc9700#section-2.1).
 
-## 5. Migration and scope of approval
+## 5. Migration and approved scope
 
 Append two release-specific XML includes to the [server master](../../dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml) after Phase 09. Preserve applied changesets and checksums. Pair each changeset with separate Oracle SQL and safe rollback definitions.
 
@@ -154,4 +154,9 @@ Before any rollback DDL, check for client data, later grant dependencies and mac
 
 **Review cases.** A provider requesting a customer scope fails even if that scope has no permissions. A mobile client cannot use `client_credentials`. A provider cannot register a callback. A Sokan session cannot authorize a mobile client. A partner cannot bypass consent. Disabling a provider blocks new tokens without changing customer accounts. All existing Phase 09 user grants retain their meaning.
 
-**Approval requested.** Four client categories, separate delegated and machine registrations, one API audience per registration, a shared typed scope catalog and the two Phase 09 amendments. Proposed deployment choices are a Sokan backend, an initially secret-authenticated provider and a future consent-based partner app. No client management UI, OIDC, device authorization or refresh settings enter this database phase.
+**Approved scope.** Four client categories, separate delegated and machine registrations, one API audience per registration, a shared typed scope catalog and the two Phase 09 amendments. The reference configuration supports a Sokan backend, a secret-authenticated provider and a future consent-based partner app. No client management UI, OIDC, device authorization or refresh settings enter this database phase.
+
+
+## 6. First-party device authentication boundary
+
+[The native device decision](../decisions/002-native-device-enrollment.md) adds a future authentication option to FIRST_PARTY_MOBILE only. Password sign-in remains in Dezhban's browser journey. A fresh password is sufficient to verify the account for a second enrollment. The new key must prove its own possession and satisfy device policy. No other client category inherits this feature. Phase 10 enables no new device grant. A future browserless grant would require explicit registry, protocol and threat-model review.
