@@ -15,6 +15,8 @@ class AuthenticatorPolicyTest {
     @CsvSource({
             "MOBILE_USER, PASSWORD, true",
             "MOBILE_USER, WEBAUTHN, true",
+            "MOBILE_USER, DEVICE_BOUND, true",
+            "SOKAN_USER, DEVICE_BOUND, false",
             "MOBILE_USER, HARDWARE_TOKEN, false",
             "SOKAN_USER, PASSWORD, false",
             "SOKAN_USER, WEBAUTHN, false",
