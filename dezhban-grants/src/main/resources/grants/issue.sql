@@ -1,0 +1,5 @@
+INSERT INTO DEZHBAN.OAUTH_GRANT
+    (ID, CREATED_AT, CLIENT_REGISTRATION_ID, CLIENT_VERSION, ACCESS_MODE, SUBJECT,
+     LOGIN_ATTEMPT_ID, AUTHENTICATED_AT, LOGIN_MODE, RESOURCE_AUDIENCE)
+VALUES (:id, :issued, :registration, :revision, 'DELEGATED', :subject,
+        :attempt, :authenticated, :mode, :audience)
