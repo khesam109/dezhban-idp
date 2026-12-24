@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="010-access-01-scope-mode" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/01-scope-mode.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/01-scope-mode.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="010-access-02-explicit-mode" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/02-explicit-mode.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/02-explicit-mode.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="010-access-03-scope-keys" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/03-scope-keys.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/03-scope-keys.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="010-access-04-permission-mode" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/04-permission-mode.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/04-permission-mode.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="010-access-05-permission-keys" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/05-permission-keys.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/05-permission-keys.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="010-access-06-replace-fk" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/06-replace-fk.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/guard.sql" relativeToChangelogFile="true" splitStatements="false"/>
+            <sqlFile path="rollback/06-replace-fk.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

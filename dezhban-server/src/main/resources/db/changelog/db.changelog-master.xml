@@ -19,4 +19,6 @@
     <include file="db/changelog/authentication/007-webauthn/changelog.xml"/>
     <include file="db/changelog/authentication/008-hardware/changelog.xml"/>
     <include file="db/changelog/access/009-access/changelog.xml"/>
+    <include file="db/changelog/access/010-scope-mode/changelog.xml"/>
+    <include file="db/changelog/clients/010-clients/changelog.xml"/>
 </databaseChangeLog>
