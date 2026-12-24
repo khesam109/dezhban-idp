@@ -72,7 +72,7 @@ public class OracleGrantStore implements GrantStore {
         jdbc.update(code, params);
         // A session FK can also identify a failed save. Require the exact successful factor
         // through the restricted evidence view before releasing the redirect.
-        var saved = find(value).orElseThrow().grant();
+        var saved = find(value).orElseThrow(() -> new IllegalStateException("Missing grant evidence")).grant();
         if (!saved.id().equals(grant.id()) || !saved.client().equals(grant.client())
                 || !saved.scopes().equals(grant.scopes()) || saved.proof().user() != proof.user()
                 || saved.proof().authenticator() != proof.authenticator() || !saved.proof().method().equals(proof.method())

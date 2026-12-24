@@ -1,0 +1,123 @@
+package com.khesam.server.config;
+
+import com.khesam.clients.api.ClientRegistry;
+import com.khesam.grants.api.GrantStore;
+import com.khesam.server.security.authorization.*;
+import com.khesam.server.security.browser.BrowserPolicy;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.annotation.*;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.authorization.authentication.*;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
+import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
+import org.springframework.security.oauth2.server.authorization.token.JwtGenerator;
+import org.springframework.security.oauth2.server.authorization.web.authentication.*;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.savedrequest.NullRequestCache;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+
+import java.nio.file.Path;
+import java.security.KeyStore;
+import java.security.cert.X509Certificate;
+import java.security.interfaces.*;
+import java.time.Clock;
+import java.util.*;
+
+@Configuration(proxyBeanMethods = false)
+@Profile("authorization-code & !migrate & !hardware-provision")
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+class IssuingConfiguration {
+    @Bean
+    CodeIssuer codeIssuer(AuthorizationServerSettings settings, RegisteredClientRepository clients,
+                          ClientRegistry registry, GrantStore store, Clock clock) {
+        return new CodeIssuer(settings, clients, registry, store, clock);
+    }
+
+    @Bean
+    @Order(4)
+    SecurityFilterChain tokenExchange(HttpSecurity http, AuthorizationServerSettings settings,
+            RegisteredClientRepository clients, GrantStore store, DelegationDecision decision, Clock clock, BrowserPolicy policy,
+            @Value("${dezhban.authorization.signing-store}") Path path,
+            @Value("${dezhban.authorization.signing-password}") String password,
+            @Value("${dezhban.authorization.key-id}") String kid) throws Exception {
+        var generator = signingKey(path, password.toCharArray(), kid);
+        var lookup = new CodeLookup(store, clients, settings.getIssuer() + settings.getAuthorizationEndpoint());
+        var exchange = new CodeExchangeProvider(store, lookup, decision, generator, kid);
+        var basic = new ClientSecretAuthenticationProvider(clients, lookup);
+        // Operator-managed bcrypt cost 12. Password migration and auto-upgrade belong only to end users.
+        basic.setPasswordEncoder(new DelegatingPasswordEncoder("bcrypt", Map.of("bcrypt", new BCryptPasswordEncoder(12))));
+        var admission = new TokenAdmissionFilter(AuthorizationRequestPolicy.issuer(settings.getIssuer()), clock, policy);
+        return http.securityMatcher(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/oauth2/token"))
+                .oauth2AuthorizationServer(server -> server.authorizationServerSettings(settings)
+                        .registeredClientRepository(clients).authorizationService(lookup).tokenGenerator(generator)
+                        .clientAuthentication(c -> c.authenticationConverters(list -> {
+                            list.clear();
+                            list.add(new ClientSecretBasicAuthenticationConverter());
+                            list.add(new PublicClientAuthenticationConverter());
+                        }).authenticationProviders(list -> {
+                            list.clear();
+                            list.add(basic);
+                            list.add(new PublicClientAuthenticationProvider(clients, lookup));
+                        }).errorResponseHandler(TokenAdmissionFilter::failure))
+                        .tokenEndpoint(t -> t.accessTokenRequestConverters(list -> {
+                            list.clear();
+                            list.add(new OAuth2AuthorizationCodeAuthenticationConverter());
+                        }).authenticationProviders(list -> {
+                            // No fallback to a grant provider without the Oracle one-use guard.
+                            list.clear();
+                            list.add(exchange);
+                        }).errorResponseHandler(TokenAdmissionFilter::failure)))
+                .sessionManagement(m -> m.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(c -> c.requestCache(new NullRequestCache()))
+                .logout(AbstractHttpConfigurer::disable)
+                .addFilterBefore(admission, SecurityContextHolderFilter.class)
+                .authorizeHttpRequests(r -> r.anyRequest().authenticated())
+                .build();
+    }
+
+    private static JwtGenerator signingKey(Path path, char[] password, String kid) throws Exception {
+        try {
+            if (!path.isAbsolute() || password.length == 0 || !kid.matches("[A-Za-z0-9._-]{1,128}")) {
+                throw new IllegalArgumentException("Invalid signing configuration");
+            }
+            var store = KeyStore.getInstance("PKCS12");
+            try (var input = java.nio.file.Files.newInputStream(path)) { store.load(input, password); }
+            var certificate = (X509Certificate) store.getCertificate(kid);
+            if (certificate == null || !(certificate.getPublicKey() instanceof RSAPublicKey pub)
+                    || !(store.getKey(kid, password) instanceof RSAPrivateKey key)
+                    || pub.getModulus().bitLength() < 3072 || !pub.getModulus().equals(key.getModulus())
+                    || (certificate.getKeyUsage() != null && !certificate.getKeyUsage()[0])) {
+                throw new IllegalArgumentException("Require a matching RSA signing key of at least 3072 bits");
+            }
+            certificate.checkValidity();
+            var encoder = NimbusJwtEncoder.withKeyPair(pub, key).algorithm(SignatureAlgorithm.RS256)
+                    .jwkPostProcessor(builder -> builder.keyID(kid)).build();
+            var generator = new JwtGenerator(encoder);
+            generator.setJwtCustomizer(context -> {
+                // Refuse to mint a JWT that outlives the configured signing certificate.
+                var expires = context.getClaims().build().getExpiresAt();
+                if (expires == null || expires.isAfter(certificate.getNotAfter().toInstant())) {
+                    throw new IllegalStateException("Signing certificate renewal required");
+                }
+                String audience = context.getAuthorization().getAttribute(CodeLookup.AUDIENCE);
+                context.getJwsHeader().type("at+jwt").keyId(kid);
+                context.getClaims().audience(List.of(audience))
+                        .claim("client_id", context.getRegisteredClient().getClientId())
+                        .claim("scope", String.join(" ", new TreeSet<>(context.getAuthorizedScopes())));
+            });
+            return generator;
+        } finally {
+            Arrays.fill(password, '\0');
+        }
+    }
+}

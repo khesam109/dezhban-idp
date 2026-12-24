@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.*;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -25,11 +26,15 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
 import java.time.Clock;
 
 @Configuration(proxyBeanMethods = false)
-@Profile("authorization-lab & !migrate & !hardware-provision")
+@Profile("(authorization-lab | authorization-code) & !migrate & !hardware-provision")
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class AuthorizationServerConfiguration {
     @Bean
-    AuthorizationServerSettings labSettings(@Value("${dezhban.authorization.issuer}") String issuer) {
+    AuthorizationServerSettings issuerSettings(Environment environment,
+            @Value("${dezhban.authorization.issuer}") String issuer) {
+        if (environment.matchesProfiles("authorization-lab & authorization-code")) {
+            throw new IllegalStateException("Select exactly one authorization profile");
+        }
         return AuthorizationServerSettings.builder().issuer(AuthorizationRequestPolicy.issuer(issuer).toString()).build();
     }
 
@@ -54,12 +59,12 @@ class AuthorizationServerConfiguration {
 
     @Bean
     @Order(5)
-    SecurityFilterChain authorizationLab(HttpSecurity http, AuthorizationServerSettings settings,
+    SecurityFilterChain authorizationRequests(HttpSecurity http, AuthorizationServerSettings settings,
             RegisteredClientRepository clients, LoginFlowStore flows, BrowserPolicy policy, Clock clock,
             BrowserSecurityContextRepository contexts, ObjectProvider<HardwareTokens> hardware,
-            OAuth2AuthorizationService grants, OAuth2TokenGenerator<?> generator) throws Exception {
+            OAuth2AuthorizationService grants, OAuth2TokenGenerator<?> generator, ObjectProvider<CodeIssuer> issuer) throws Exception {
         var admission = new AuthorizationRequestPolicy(AuthorizationRequestPolicy.issuer(settings.getIssuer()),
-                policy, clock, hardware.getIfAvailable() != null);
+                policy, clock, hardware.getIfAvailable() != null, issuer.getIfAvailable() != null);
         // Keep the outer matcher narrower than SAS's aggregate endpoints matcher.
         return http.securityMatcher(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/oauth2/authorize"))
                 .oauth2AuthorizationServer(server -> server.authorizationServerSettings(settings)

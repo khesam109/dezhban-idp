@@ -24,7 +24,7 @@ final class BrowserPages {
     }
 
     static String withClient(String form, String clientId) {
-        return "<p data-authorization>Authorization lab · " + HtmlUtils.htmlEscape(clientId) + "</p>" + form + """
+        return "<p data-authorization>Authorization request · " + HtmlUtils.htmlEscape(clientId) + "</p>" + form + """
                 <form method="post" action="{{root}}/authorization/cancel">
                 <input type="hidden" name="_csrf" value="{{csrf}}">
                 <input type="hidden" name="flow" value="{{flow}}">

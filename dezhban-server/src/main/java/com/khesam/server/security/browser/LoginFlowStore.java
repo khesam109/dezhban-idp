@@ -230,7 +230,7 @@ public final class LoginFlowStore {
             if (!state.ready(attempt) || !now.isBefore(flow.expires())
                     || (state.result != null && now.isBefore(state.result.authorization().expires()))) return null;
             String reference = UUID.randomUUID().toString();
-            state.result = new Continuation(reference, attempt, flow);
+            state.result = new Continuation(reference, attempt, flow.reuse());
             return reference;
         }
     }

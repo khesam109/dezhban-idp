@@ -2,6 +2,8 @@ package com.khesam.server.web;
 
 import com.khesam.authentication.api.BrowserPrincipal;
 import com.khesam.server.security.authorization.DelegationDecision;
+import com.khesam.server.security.authorization.CodeIssuer;
+import org.springframework.beans.factory.ObjectProvider;
 import com.khesam.server.security.browser.LoginFlowStore;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -15,18 +17,20 @@ import org.springframework.web.util.HtmlUtils;
 import java.io.IOException;
 
 @Controller
-@Profile("authorization-lab & !migrate & !hardware-provision")
+@Profile("(authorization-lab | authorization-code) & !migrate & !hardware-provision")
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @RequestMapping("/authorization")
 final class AuthorizationLabController {
     private final LoginFlowStore flows;
     private final BrowserPages pages;
     private final DelegationDecision decision;
+    private final CodeIssuer issuer;
     private final String mobile;
     private final String sokan;
 
     AuthorizationLabController(LoginFlowStore flows, BrowserPages pages, DelegationDecision decision,
-                               LoginController login) throws IOException {
+                               LoginController login, ObjectProvider<CodeIssuer> issuer) throws IOException {
+        this.issuer = issuer.getIfAvailable();
         this.flows = flows;
         this.pages = pages;
         this.decision = decision;
@@ -69,6 +73,12 @@ final class AuthorizationLabController {
             return;
         }
         boolean allowed = decision.permits(flow, authentication);
+        if (allowed && issuer != null) {
+            var location = issuer.issue(flow, authentication);
+            response.setStatus(303);
+            response.setHeader("Location", location);
+            return;
+        }
         if (!allowed) response.setStatus(403);
         String title = allowed ? "Delegation checks passed" : "Delegation denied";
         pages.render(request, response, "<h1>" + title + "</h1><p>Client " + HtmlUtils.htmlEscape(flow.clientId())
