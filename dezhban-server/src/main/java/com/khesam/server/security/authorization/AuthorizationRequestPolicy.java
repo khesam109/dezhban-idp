@@ -32,8 +32,10 @@ public final class AuthorizationRequestPolicy extends OncePerRequestFilter {
     private final Clock clock;
     private final URI issuer;
     private final boolean hardware;
+    private final boolean issuing;
 
-    public AuthorizationRequestPolicy(URI issuer, BrowserPolicy policy, Clock clock, boolean hardware) {
+    public AuthorizationRequestPolicy(URI issuer, BrowserPolicy policy, Clock clock, boolean hardware, boolean issuing) {
+        this.issuing = issuing;
         this.issuer = issuer;
         this.policy = policy;
         this.clock = clock;
@@ -129,7 +131,7 @@ public final class AuthorizationRequestPolicy extends OncePerRequestFilter {
         var settings = client.getClientSettings();
         String category = settings.getSetting(DezhbanRegisteredClients.CATEGORY);
         Long revision = settings.getSetting(DezhbanRegisteredClients.REVISION);
-        if (revision == null || (!FIRST_PARTY_MOBILE.name().equals(category) && !(hardware && SOKAN.name().equals(category)))
+        if ((issuing && !CodeIssuer.supported(client, request.getRedirectUri())) || revision == null || (!FIRST_PARTY_MOBILE.name().equals(category) && !(hardware && SOKAN.name().equals(category)))
                 || settings.isRequireAuthorizationConsent() || !settings.isRequireProofKey()
                 || request.getRedirectUri() == null || !client.getRedirectUris().contains(request.getRedirectUri())
                 || request.getScopes().isEmpty() || !client.getClientId().equals(request.getClientId())) {
@@ -140,6 +142,7 @@ public final class AuthorizationRequestPolicy extends OncePerRequestFilter {
         // publish its minimal details, after Spring also accepts the PKCE challenge.
         request.setDetails(new AuthorizationFlow(UUID.fromString(client.getId()), client.getClientId(), revision,
                 ClientCategory.valueOf(category), request.getRedirectUri(), request.getScopes(), start,
-                start.plus(policy.flowLifetime())));
+                start.plus(policy.flowLifetime()), issuing ? new AuthorizationFlow.ReturnBinding(request.getState(),
+                        (String) request.getAdditionalParameters().get("code_challenge")) : null, false));
     }
 }

@@ -1,0 +1,19 @@
+-- Isolated lab only. Run as owner in a dedicated maintenance session, after checking holds.
+-- Keep at least 24 hours after BOTH expiries. Repeat in bounded batches.
+BEGIN
+    FOR expired IN (
+        SELECT C.GRANT_ID FROM DEZHBAN.OAUTH_AUTHORIZATION_CODE C
+        WHERE C.EXPIRES_AT < SYSTIMESTAMP - INTERVAL '1' DAY
+          AND NOT EXISTS (SELECT 1 FROM DEZHBAN.OAUTH_ACCESS_TOKEN T
+                          WHERE T.GRANT_ID = C.GRANT_ID AND T.EXPIRES_AT >= SYSTIMESTAMP - INTERVAL '1' DAY)
+          AND ROWNUM <= 500
+        FOR UPDATE SKIP LOCKED
+    ) LOOP
+        DELETE FROM DEZHBAN.OAUTH_ACCESS_TOKEN WHERE GRANT_ID = expired.GRANT_ID;
+        DELETE FROM DEZHBAN.OAUTH_AUTHORIZATION_CODE WHERE GRANT_ID = expired.GRANT_ID;
+        DELETE FROM DEZHBAN.OAUTH_GRANT_SCOPE WHERE GRANT_ID = expired.GRANT_ID;
+        DELETE FROM DEZHBAN.OAUTH_GRANT WHERE ID = expired.GRANT_ID;
+    END LOOP;
+END;
+/
+COMMIT;

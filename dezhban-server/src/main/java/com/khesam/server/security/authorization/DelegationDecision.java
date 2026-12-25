@@ -28,6 +28,10 @@ public final class DelegationDecision {
     }
 
     public boolean permits(AuthorizationFlow flow, Authentication authentication) {
+        return permits(flow, authentication, null);
+    }
+
+    boolean permits(AuthorizationFlow flow, Authentication authentication, String expectedAudience) {
         if (authentication == null || !(authentication.getPrincipal() instanceof BrowserPrincipal principal)) return false;
         ClientPolicy.Proof proof = switch (principal) {
             case PasswordPrincipal p -> MOBILE_PASSWORD;
@@ -38,6 +42,7 @@ public final class DelegationDecision {
         // Read the client again after potentially slow hardware certificate verification.
         var user = access.current(authentication);
         return clients.active(flow.clientId()).filter(p -> flow.current(p, clock.instant())
+                && (expectedAudience == null || p.audience().equals(expectedAudience))
                 && p.acceptsEvidenceAt(principal.authenticatedAt())
                 && p.permitsDelegation(proof, flow.redirect(), flow.scopes(), user)).isPresent();
     }

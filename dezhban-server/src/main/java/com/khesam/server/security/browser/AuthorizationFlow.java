@@ -7,9 +7,23 @@ import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 
-/** The only part of the validated request needed after the lab leaves the authorization chain. */
+/** The server-side continuation. Only the issuing profile keeps a client return binding. */
 public record AuthorizationFlow(UUID registration, String clientId, long revision, ClientCategory category,
-                                String redirect, Set<String> scopes, Instant started, Instant expires) {
+                                String redirect, Set<String> scopes, Instant started, Instant expires,
+                                ReturnBinding binding, boolean reused) {
+    public record ReturnBinding(String state, String challenge) {
+        @Override public String toString() { return "ReturnBinding[redacted]"; }
+    }
+
+    public AuthorizationFlow(UUID registration, String clientId, long revision, ClientCategory category,
+                             String redirect, Set<String> scopes, Instant started, Instant expires) {
+        this(registration, clientId, revision, category, redirect, scopes, started, expires, null, false);
+    }
+
+    AuthorizationFlow reuse() {
+        return new AuthorizationFlow(registration, clientId, revision, category, redirect, scopes, started, expires, binding, true);
+    }
+
     public AuthorizationFlow {
         scopes = Set.copyOf(scopes);
     }

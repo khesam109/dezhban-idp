@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.*;
 
-class OracleHardwareIT extends HttpsBrowserLab {
+class OracleHardwareIT extends HttpsCodeLab {
     private static final JsonMapper JSON = new JsonMapper();
     private final String bearer = UUID.randomUUID().toString();
     private volatile String state = "GOOD";
@@ -76,7 +76,7 @@ class OracleHardwareIT extends HttpsBrowserLab {
 
     private ConfigurableApplicationContext start(boolean offline) {
         var properties = new HashMap<String, Object>();
-        properties.put("server.ssl.key-store-password", secret);
+        properties.putAll(signing());
         properties.put("dezhban.hardware.validator-token", bearer);
         var app = new SpringApplicationBuilder(DezhbanApplication.class).properties(properties);
         // Existing test PDBs may have no dedicated operator account. Only the test fixture may use the owner.
@@ -86,7 +86,8 @@ class OracleHardwareIT extends HttpsBrowserLab {
                             "spring.datasource.username", "DEZHBAN",
                             "spring.datasource.password", System.getenv("DEZHBAN_MIGRATION_PASSWORD")))));
         }
-        return app.run("--spring.profiles.active=" + (offline ? "hardware-provision" : "hardware,authorization-lab"),
+        String web = format == Format.RAW_RSA ? "hardware,authorization-code" : "hardware,authorization-lab";
+        return app.run("--spring.profiles.active=" + (offline ? "hardware-provision" : web),
                 "--spring.datasource.url=" + url, "--server.address=127.0.0.1", "--server.port=" + (offline ? 0 : port),
                 "--dezhban.authorization.issuer=https://127.0.0.1:" + port,
                 "--server.ssl.enabled=true", "--server.ssl.key-store=" + temp.resolve("https.p12").toUri(),
@@ -161,7 +162,9 @@ class OracleHardwareIT extends HttpsBrowserLab {
             app.getBean(Passwords.class).enroll(enabled.id(), enabled.version(), PASSWORD);
             assertThatThrownBy(() -> enroll(provisioner, enabled.subject(), company.token, company.leaf))
                     .isInstanceOf(IllegalArgumentException.class);
-            var panel = new AuthorizationFixture(audit, user, ClientCategory.SOKAN);
+            var panelSecret = UUID.randomUUID().toString();
+            var panel = new AuthorizationFixture(audit, user, ClientCategory.SOKAN,
+                    format == Format.RAW_RSA ? panelSecret : null);
             try (var customer = new Browser()) {
                 var form = customer.send("/login", null);
                 assertThat(customer.send("/login", form(form, nationalId, PASSWORD)).statusCode()).isEqualTo(303);
@@ -194,7 +197,20 @@ class OracleHardwareIT extends HttpsBrowserLab {
             var login = browser.send("/sokan/login", input + signed(company.sign(issue(browser, input))));
             assertThat(login.statusCode()).isEqualTo(303);
             String destination = AuthorizationFixture.destination(login, "result");
-            assertThat(browser.send(destination, null).body()).contains("Delegation checks passed", panel.client);
+            if (format == Format.RAW_RSA) {
+                var value = code(browser.send(destination, null));
+                var basic = panel.client + ":" + panelSecret;
+                var body = exchange(panel, value).replace("&client_id=" + panel.client, "");
+                assertThat(postToken(body, panel.client + ":wrong").statusCode()).isEqualTo(401);
+                assertThat(postToken(body.replace(VERIFIER, "x".repeat(43)), basic).body()).contains("invalid_grant");
+                verify(postToken(body, basic), panel, subject);
+                var pending = code(browser.send(AuthorizationFixture.destination(browser.send(panel.request(), null), "result"), null));
+                state = "DOWN";
+                assertThat(postToken(body.replace(value, pending), basic).statusCode()).isNotEqualTo(200);
+                state = "GOOD";
+            } else {
+                assertThat(browser.send(destination, null).body()).contains("Delegation checks passed", panel.client);
+            }
             assertThat(audit.queryForList(sql("browser/history"), user).getLast().get("OAUTH_CLIENT_ID"))
                     .isEqualTo(panel.client);
             assertThat(browser.cookie()).isNotEqualTo(before);

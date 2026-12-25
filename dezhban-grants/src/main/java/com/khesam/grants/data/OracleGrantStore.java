@@ -1,0 +1,130 @@
+package com.khesam.grants.data;
+
+import com.khesam.grants.api.GrantStore;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.*;
+import java.util.*;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.time.temporal.ChronoUnit.MICROS;
+
+@Repository
+public class OracleGrantStore implements GrantStore {
+    private final NamedParameterJdbcTemplate jdbc;
+    private final String issue, scope, code, find, lock, consume, token, replay;
+
+    public OracleGrantStore(NamedParameterJdbcTemplate jdbc) throws IOException {
+        this.jdbc = jdbc;
+        issue = sql("issue");
+        scope = sql("scope");
+        code = sql("code");
+        find = sql("find");
+        lock = sql("lock");
+        consume = sql("consume");
+        token = sql("token");
+        replay = sql("replay");
+    }
+
+    private static String sql(String name) throws IOException {
+        return new ClassPathResource("grants/" + name + ".sql").getContentAsString(UTF_8);
+    }
+
+    private static byte[] digest(String value) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(value.getBytes(UTF_8));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    private static OffsetDateTime utc(Instant time) {
+        return time.truncatedTo(MICROS).atOffset(ZoneOffset.UTC);
+    }
+
+    private static MapSqlParameterSource key(UUID id, String value) {
+        return new MapSqlParameterSource("id", id.toString()).addValue("digest", digest(value));
+    }
+
+    @Override @Transactional
+    public void issue(Grant grant, String value) {
+        var proof = grant.proof();
+        var params = key(grant.id(), value)
+                .addValue("issued", utc(grant.issued())).addValue("expires", utc(grant.expires()))
+                .addValue("registration", grant.registration().toString()).addValue("revision", grant.revision())
+                .addValue("subject", proof.subject().toString()).addValue("attempt", proof.attempt().toString())
+                .addValue("authenticated", utc(proof.authenticatedAt())).addValue("mode", proof.reused() ? "REUSED" : "INTERACTIVE")
+                .addValue("audience", grant.audience()).addValue("redirect", grant.redirect())
+                .addValue("challenge", Base64.getUrlDecoder().decode(grant.challenge()));
+        jdbc.update(issue, params);
+        jdbc.batchUpdate(scope, grant.scopes().stream().map(s -> new MapSqlParameterSource("id", grant.id().toString())
+                .addValue("scope", s)).toArray(MapSqlParameterSource[]::new));
+        jdbc.update(code, params);
+        // A session FK can also identify a failed save. Require the exact successful factor
+        // through the restricted evidence view before releasing the redirect.
+        var saved = find(value).orElseThrow(() -> new IllegalStateException("Missing grant evidence")).grant();
+        if (!saved.id().equals(grant.id()) || !saved.client().equals(grant.client())
+                || !saved.scopes().equals(grant.scopes()) || saved.proof().user() != proof.user()
+                || saved.proof().authenticator() != proof.authenticator() || !saved.proof().method().equals(proof.method())
+                || !saved.proof().correlation().equals(proof.correlation())) throw new IllegalStateException("Invalid grant evidence");
+    }
+
+    @Override public Optional<Stored> find(String value) {
+        return jdbc.query(find, Map.of("digest", digest(value)), this::read);
+    }
+
+    private Optional<Stored> read(ResultSet rs) throws SQLException {
+        if (!rs.next()) return Optional.empty();
+        var proof = new Proof(UUID.fromString(rs.getString("SUBJECT")), rs.getLong("USER_ID"),
+                rs.getLong("AUTHENTICATOR_ID"), rs.getString("METHOD"), UUID.fromString(rs.getString("LOGIN_ATTEMPT_ID")),
+                UUID.fromString(rs.getString("CORRELATION_ID")), rs.getObject("AUTHENTICATED_AT", OffsetDateTime.class).toInstant(),
+                rs.getString("LOGIN_MODE").equals("REUSED"));
+        var id = UUID.fromString(rs.getString("ID"));
+        var client = rs.getString("CLIENT_ID");
+        var registration = UUID.fromString(rs.getString("CLIENT_REGISTRATION_ID"));
+        var revision = rs.getLong("CLIENT_VERSION");
+        var audience = rs.getString("RESOURCE_AUDIENCE");
+        var redirect = rs.getString("REDIRECT_URI");
+        var challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(rs.getBytes("PKCE_CHALLENGE"));
+        var issued = rs.getObject("CREATED_AT", OffsetDateTime.class).toInstant();
+        var expires = rs.getObject("EXPIRES_AT", OffsetDateTime.class).toInstant();
+        boolean spent = rs.getObject("CONSUMED_AT") != null;
+        Set<String> scopes = new HashSet<>();
+        do {
+            if (!scopes.add(rs.getString("SCOPE_CODE"))) throw new IllegalStateException("Ambiguous grant evidence");
+        } while (rs.next());
+        return Optional.of(new Stored(new Grant(id, registration, client, revision, audience, proof, scopes,
+                redirect, challenge, issued, expires), spent));
+    }
+
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean redeem(UUID id, String value, Access candidate) {
+        var params = key(id, value).addValue("issued", utc(candidate.issued())).addValue("expires", utc(candidate.expires()))
+                .addValue("jti", candidate.jti().toString()).addValue("kid", candidate.keyId());
+        // Oracle may wait here. A separate UPDATE samples database time *after* the wait.
+        if (jdbc.queryForList(lock, params, String.class).size() != 1) return false;
+        if (jdbc.update(consume, params) != 1) {
+            // A racing valid redemption can have committed since PKCE verification.
+            // Returning normally commits the revocation before the adapter raises invalid_grant.
+            jdbc.update(replay, params);
+            return false;
+        }
+        if (jdbc.update(token, params) != 1) throw new IllegalStateException("Missing token metadata");
+        return true;
+    }
+
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void replay(UUID id, String value) {
+        jdbc.update(replay, key(id, value));
+    }
+}
