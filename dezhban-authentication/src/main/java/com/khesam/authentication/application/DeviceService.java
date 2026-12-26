@@ -239,6 +239,13 @@ class DeviceService implements DeviceBound {
         }
     }
 
+    @Override public boolean trusted(long authenticator, UUID registration, String profile, String policyVersion) {
+        var policy = profiles.get(profile);
+        if (policy == null || policy.platform() != Platform.ANDROID || !policy.version().equals(policyVersion)) return false;
+        var credential = tx.execute(status -> store.key(authenticator));
+        return credential != null && credential.client().equals(registration) && credential.trusted(policy);
+    }
+
     @Override public Decision verify(Handoff flow, Response response) {
         var profile = admit(flow, AUTHENTICATE);
         var pending = claim(flow, response, AUTHENTICATE, null);
