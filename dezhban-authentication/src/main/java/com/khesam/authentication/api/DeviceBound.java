@@ -12,7 +12,8 @@ public interface DeviceBound {
     // Only the trusted protocol adapter may construct this after checking the app, callback,
     // PKCE transaction and initial proof of possession. Never deserialize from an app.
     record Handoff(String issuer, UUID transaction, UUID registration, long revision, LoginContext context,
-                   Instant deadline, UUID installationTag, String installationSpki, String profile, PasswordPrincipal password) {
+                   Instant deadline, UUID installationTag, String installationSpki, String profile, PasswordPrincipal password,
+                   String requestDigest, String policyVersion) {
         @Override public String toString() { return "Handoff [redacted]"; }
     }
 
@@ -37,6 +38,10 @@ public interface DeviceBound {
     Challenge enroll(Handoff flow);
     Device confirm(Handoff flow, Response response, Enrollment enrollment);
     Challenge authenticate(Handoff flow, String handle);
+    /** SAS checks the client signature without consuming the user challenge. */
+    void checkInstallation(Handoff flow, Response response);
+    /** Recheck local trust and lock the owner in the caller's final grant transaction. */
+    void lockForGrant(Handoff flow, Decision decision);
     Decision verify(Handoff flow, Response response);
 
     // Management receives fresh server-side owner evidence. No caller-supplied user ID.

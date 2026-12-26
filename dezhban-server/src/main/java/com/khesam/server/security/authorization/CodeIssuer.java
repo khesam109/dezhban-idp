@@ -24,9 +24,11 @@ public final class CodeIssuer implements AuthorizationServerContext {
     private final ClientRegistry registry;
     private final GrantStore store;
     private final Clock clock;
+    private final NativeFlowService nativeFlows;
 
     public CodeIssuer(AuthorizationServerSettings settings, RegisteredClientRepository clients,
-                      ClientRegistry registry, GrantStore store, Clock clock) {
+                      ClientRegistry registry, GrantStore store, Clock clock, NativeFlowService nativeFlows) {
+        this.nativeFlows = nativeFlows;
         this.settings = settings;
         this.clients = clients;
         this.registry = registry;
@@ -95,7 +97,8 @@ public final class CodeIssuer implements AuthorizationServerContext {
         var grant = new GrantStore.Grant(UUID.fromString(saved.getId()), policy.id(), policy.clientId(), policy.version(),
                 policy.audience(), evidence, saved.getAuthorizedScopes(), flow.redirect(), binding.challenge(),
                 code.getIssuedAt(), code.getExpiresAt());
-        store.issue(grant, code.getTokenValue());
+        if (flow.enrolling()) Objects.requireNonNull(nativeFlows).link(flow, grant, code.getTokenValue());
+        else store.issue(grant, code.getTokenValue());
         // Preserve the registered URI byte for byte. Only encode the two new parameter values.
         return flow.redirect() + (flow.redirect().contains("?") ? "&" : "?")
                 + "code=" + URLEncoder.encode(code.getTokenValue(), UTF_8)

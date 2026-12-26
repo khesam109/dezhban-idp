@@ -43,6 +43,17 @@ final class AuthorizationLabController {
         return values != null && values.length == 1 && values[0].length() == 36 ? values[0] : null;
     }
 
+    @GetMapping("/restart")
+    void restart(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        pages.render(request, response, """
+                <h1>Device activation requires a fresh password</h1>
+                <p>Sign out here, then restart activation in your mobile app.</p>
+                <form method="post" action="{{root}}/logout">
+                <input type="hidden" name="_csrf" value="{{csrf}}">
+                <button type="submit">Sign out</button></form>
+                """);
+    }
+
     @GetMapping("/login")
     void login(HttpServletRequest request, HttpServletResponse response) throws IOException {
         var reference = reference(request);
@@ -51,7 +62,8 @@ final class AuthorizationLabController {
             response.setStatus(409);
             return;
         }
-        String form = BrowserPages.withClient(flow.sokan() ? sokan : mobile, flow.clientId());
+        String form = BrowserPages.withClient(flow.sokan() ? sokan : flow.enrolling()
+                ? BrowserPages.template("login").replace("{{error}}", "") : mobile, flow.clientId());
         pages.render(request, response, form.replace("{{flow}}", reference));
     }
 
@@ -72,7 +84,8 @@ final class AuthorizationLabController {
             response.setStatus(409);
             return;
         }
-        boolean allowed = decision.permits(flow, authentication);
+        boolean allowed = (!flow.enrolling() || (!flow.reused() && proof instanceof com.khesam.authentication.api.PasswordPrincipal))
+                && decision.permits(flow, authentication);
         if (allowed && issuer != null) {
             var location = issuer.issue(flow, authentication);
             response.setStatus(303);

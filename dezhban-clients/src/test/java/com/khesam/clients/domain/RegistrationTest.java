@@ -41,6 +41,17 @@ class RegistrationTest {
         assertThat(panel(SOKAN, false, VERIFIER.replace("$12$", "$31$")).usableAt(NOW)).isFalse();
     }
 
+    @Test void nativeOptInIsAdditionalAndFirstPartyOnly() {
+        for (var category : ClientCategory.values()) {
+            var row = new Registration(UUID.randomUUID(), "mobile", "Mobile", NOW, null, 1, "ACTIVE", category,
+                    "DELEGATED", "urn:api", "none", null, null, false, 90, 300, "self-contained",
+                    Set.of("authorization_code", com.khesam.clients.api.ClientPolicy.NATIVE_GRANT),
+                    Set.of(CALLBACK), Set.of("read"));
+            assertThat(row.usableAt(NOW)).isEqualTo(category == FIRST_PARTY_MOBILE);
+        }
+        assertThat(panel(FIRST_PARTY_MOBILE, false, null).policy().nativeEnabled()).isFalse();
+    }
+
     @Test void consentAndPartnerRolloutFailClosed() {
         assertThat(panel(SOKAN, false, null).usableAt(NOW)).isTrue();
         assertThat(panel(SOKAN, true, null).usableAt(NOW)).isFalse();

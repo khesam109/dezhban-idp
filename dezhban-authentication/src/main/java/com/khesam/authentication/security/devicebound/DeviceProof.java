@@ -69,7 +69,7 @@ public final class DeviceProof {
     }
 
     public static byte[] binding(Handoff f) {
-        return fields("flow", f.issuer(), f.transaction(), f.registration(), f.revision(), f.context().oauthClientId(),
+        return fields("flow-v2", f.requestDigest(), f.policyVersion(), f.issuer(), f.transaction(), f.registration(), f.revision(), f.context().oauthClientId(),
                 f.context().correlationId(), f.deadline(), f.installationTag(), f.installationSpki(), f.profile(),
                 f.password() == null ? "" : fields("password", f.password().attemptId(), f.password().userId(),
                         f.password().authenticatorId(), f.password().subject(), f.password().authenticatedAt()));

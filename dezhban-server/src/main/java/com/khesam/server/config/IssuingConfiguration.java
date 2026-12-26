@@ -5,6 +5,7 @@ import com.khesam.grants.api.GrantStore;
 import com.khesam.server.security.authorization.*;
 import com.khesam.server.security.browser.BrowserPolicy;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.*;
 import org.springframework.core.annotation.Order;
@@ -39,14 +40,15 @@ import java.util.*;
 class IssuingConfiguration {
     @Bean
     CodeIssuer codeIssuer(AuthorizationServerSettings settings, RegisteredClientRepository clients,
-                          ClientRegistry registry, GrantStore store, Clock clock) {
-        return new CodeIssuer(settings, clients, registry, store, clock);
+                          ClientRegistry registry, GrantStore store, Clock clock, ObjectProvider<NativeFlowService> nativeFlows) {
+        return new CodeIssuer(settings, clients, registry, store, clock, nativeFlows.getIfAvailable());
     }
 
     @Bean
     @Order(4)
     SecurityFilterChain tokenExchange(HttpSecurity http, AuthorizationServerSettings settings,
             RegisteredClientRepository clients, GrantStore store, DelegationDecision decision, Clock clock, BrowserPolicy policy,
+            ObjectProvider<NativeFlowService> nativeFlows,
             @Value("${dezhban.authorization.signing-store}") Path path,
             @Value("${dezhban.authorization.signing-password}") String password,
             @Value("${dezhban.authorization.key-id}") String kid) throws Exception {
@@ -56,25 +58,31 @@ class IssuingConfiguration {
         var basic = new ClientSecretAuthenticationProvider(clients, lookup);
         // Operator-managed bcrypt cost 12. Password migration and auto-upgrade belong only to end users.
         basic.setPasswordEncoder(new DelegatingPasswordEncoder("bcrypt", Map.of("bcrypt", new BCryptPasswordEncoder(12))));
-        var admission = new TokenAdmissionFilter(AuthorizationRequestPolicy.issuer(settings.getIssuer()), clock, policy);
+        var flows = nativeFlows.getIfAvailable();
+        boolean enabled = flows != null && flows.available();
+        var admission = new TokenAdmissionFilter(AuthorizationRequestPolicy.issuer(settings.getIssuer()), clock, policy, enabled);
         return http.securityMatcher(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/oauth2/token"))
                 .oauth2AuthorizationServer(server -> server.authorizationServerSettings(settings)
                         .registeredClientRepository(clients).authorizationService(lookup).tokenGenerator(generator)
                         .clientAuthentication(c -> c.authenticationConverters(list -> {
                             list.clear();
+                            if (enabled) list.add(new NativeClientAuthenticationConverter());
                             list.add(new ClientSecretBasicAuthenticationConverter());
                             list.add(new PublicClientAuthenticationConverter());
                         }).authenticationProviders(list -> {
                             list.clear();
+                            if (enabled) list.add(new NativeClientAuthenticationProvider(flows));
                             list.add(basic);
                             list.add(new PublicClientAuthenticationProvider(clients, lookup));
                         }).errorResponseHandler(TokenAdmissionFilter::failure))
                         .tokenEndpoint(t -> t.accessTokenRequestConverters(list -> {
                             list.clear();
+                            if (enabled) list.add(new NativeGrantConverter());
                             list.add(new OAuth2AuthorizationCodeAuthenticationConverter());
                         }).authenticationProviders(list -> {
                             // No fallback to a grant provider without the Oracle one-use guard.
                             list.clear();
+                            if (enabled) list.add(new NativeGrantAuthenticationProvider(flows, generator, kid));
                             list.add(exchange);
                         }).errorResponseHandler(TokenAdmissionFilter::failure)))
                 .sessionManagement(m -> m.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

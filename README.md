@@ -1,9 +1,10 @@
 # Dezhban
 
-Dezhban is a Java authorization server reference built one phase at a time. **Phase 12 adds an opt-in Authorization Code flow with S256 PKCE and signed access JWTs.** No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, revocation and resource-server review.
+Dezhban is a Java authorization server reference built one phase at a time. **Phase 12A adds a testable first-party device enrollment and browserless OAuth flow.** No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, revocation and resource-server review.
 
 ## Start here
 
+- [Phase 12A walkthrough and test guide](docs/phases/12a-walkthrough.md) · [Approved design](docs/phases/12a-native-oauth.md) · [Oracle SQL, rollback and XML](dezhban-grants/src/main/resources/db/changelog/grants/012a-native)
 - [Phase 12 walkthrough, tests and signing configuration](docs/phases/12-walkthrough.md) · [Approved Oracle design](docs/phases/12-authorization-code.md) · [SQL, rollback and XML changelog](dezhban-grants/src/main/resources/db/changelog/grants/012-authorization-code)
 - [Phase 11 authorization walkthrough, debugger stops and tests](docs/phases/11-walkthrough.md) · [Approved design and database decision](docs/phases/11-authorization-server.md)
 - [Phase 10 walkthrough, tests and operator workflow](docs/phases/10-walkthrough.md) · [Approved client design](docs/phases/10-clients.md) · [Oracle scope changes](dezhban-access/src/main/resources/db/changelog/access/010-scope-mode) · [Client SQL and Liquibase](dezhban-clients/src/main/resources/db/changelog/clients/010-clients)
@@ -27,7 +28,7 @@ Dezhban is a Java authorization server reference built one phase at a time. **Ph
 - [DBA bootstrap grants](db/oracle/phase-01-grants.sql)
 - [Liquibase master changelog](dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml)
 
-Use a JDK 25 and Maven 3.9.x. The reference build used JDK 25.0.5 and Maven 3.9.16. Boot 4.2.0 manages Spring Security 7.2.0, Hibernate, the Oracle JDBC driver and Liquibase. Maven resolves the exact versions in the Boot dependency management POM. OAuth protocol endpoints remain disabled by default. Phase 12 adds five Oracle changesets to the existing master changelog.
+Use a JDK 25 and Maven 3.9.x. The reference build used JDK 25.0.5 and Maven 3.9.16. Boot 4.2.0 manages Spring Security 7.2.0, Hibernate, the Oracle JDBC driver and Liquibase. Maven resolves the exact versions in the Boot dependency management POM. OAuth protocol endpoints remain disabled by default. Phase 12A adds six Oracle changesets after the Phase 12 code grant tables.
 
 From the repository root, check the JDK Maven actually uses and run the build.
 
@@ -37,6 +38,18 @@ mvn clean verify
 ```
 
 The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and the H2 test profile disables schema validation. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
+
+## Phase 12A · Enroll a phone and sign in again
+
+The first login uses the browser, a fresh password and Authorization Code with S256. The customer can then opt in to a device-bound credential. A returning customer proves control of an approved installation and the registered user key through a private extension grant. The API receives a short-lived access JWT. The phone never receives the password.
+
+Run the [HTTPS journey](dezhban-server/src/test/java/com/khesam/server/security/browser/NativeHttpsTest.java) with a disposable signing key and synthetic Android evidence.
+
+```sh
+mvn -pl dezhban-server -am test -Dtest=NativeHttpsTest,NativeRequestTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
+Read the [walkthrough](docs/phases/12a-walkthrough.md) before enabling profiles. The packaged application has no Android verifier. A public client ID cannot establish app identity. Enabling both profiles and publishing the grant still leaves native sign-in unavailable without approved evidence providers. Browser login remains available.
 
 ## Phase 12 · Exchange a code for an access JWT
 
@@ -72,7 +85,7 @@ Start with the [native credential walkthrough](docs/phases/10a-walkthrough.md). 
 
 Use `mvn -pl dezhban-authentication -am -Dtest=DeviceProofTest,AuthenticatorPolicyTest -Dsurefire.failIfNoSpecifiedTests=false test` for the database-free exercises. [OracleDeviceIT](dezhban-server/src/test/java/com/khesam/authentication/application/OracleDeviceIT.java) uses real signatures, synthetic platform evidence and the existing password and session-result services. The test verifier is absent from the packaged application.
 
-Phase 10A introduces no public login route or token grant. Phase 12 binds the browser return to a verifier. Phase 12A will review native installation binding and browserless OAuth integration.
+Phase 10A introduces no public login route or token grant. Phase 12 binds the browser return to a verifier. Phase 12A adds installation binding and a private grant for returning users.
 
 ## Phase 10 · Trace an OAuth client lookup
 
@@ -236,7 +249,7 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [10A · native credentials](docs/phases/10a-walkthrough.md) | Native device-bound credentials, authentication, enrollment and revocation |
 | [11 · authorization lab](docs/phases/11-walkthrough.md) | Authorization Server foundations, browser login attribution and delegation checks |
 | [12 · code exchange](docs/phases/12-walkthrough.md) | Authorization Code issuance and exchange with S256 PKCE |
-| [12A · planned](docs/decisions/002-native-device-enrollment.md) | Evaluate browserless device authentication integration with OAuth |
+| [12A · native OAuth](docs/phases/12a-walkthrough.md) | Bind the [approved device enrollment](docs/decisions/002-native-device-enrollment.md) to OAuth and test first-party browserless sign-in |
 | 13–16 | Broader grant lifecycle, revocation, resource servers, consent and refresh |
 | 17–19 | Administration, operational hardening and OpenID Connect |
 

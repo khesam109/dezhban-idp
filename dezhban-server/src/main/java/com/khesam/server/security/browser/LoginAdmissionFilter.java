@@ -61,7 +61,8 @@ public final class LoginAdmissionFilter extends OncePerRequestFilter {
         var login = BrowserLoginCompletion.begin(request, claim);
         try {
             // A disabled or changed registration must never turn into an unattributed direct login.
-            if (claim.authorization != null && (currentClient == null || !currentClient.test(claim.authorization))) {
+            if (claim.authorization != null && (currentClient == null || !currentClient.test(claim.authorization)
+                    || (device && claim.authorization.enrolling()))) {
                 response.setStatus(409);
                 return;
             }

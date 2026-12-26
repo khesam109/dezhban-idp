@@ -58,6 +58,11 @@ public final class BrowserLoginCompletion {
 
     public LoginContext details(HttpServletRequest request) { return current(request).claim.context; }
 
+    public boolean enrolling(HttpServletRequest request) {
+        var flow = current(request).claim.authorization;
+        return flow != null && flow.enrolling();
+    }
+
     public String reference(HttpServletRequest request) { return current(request).claim.reference; }
 
     public void rotate(Authentication auth, HttpServletRequest request, HttpServletResponse response) {

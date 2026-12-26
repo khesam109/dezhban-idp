@@ -1,9 +1,25 @@
 -- Isolated lab only. Run as owner in a dedicated maintenance session, after checking holds.
 -- Keep at least 24 hours after BOTH expiries. Repeat in bounded batches.
 BEGIN
+    -- Run before challenge retention. A separate batch may still hold a browser grant.
+    DELETE FROM DEZHBAN.NATIVE_OAUTH_FLOW
+    WHERE EXPIRES_AT < SYSTIMESTAMP - INTERVAL '1' DAY AND ROWNUM <= 500;
+    FOR native_token IN (
+        SELECT T.GRANT_ID FROM DEZHBAN.OAUTH_ACCESS_TOKEN T
+        WHERE T.EXPIRES_AT < SYSTIMESTAMP - INTERVAL '1' DAY
+          AND EXISTS (SELECT 1 FROM DEZHBAN.OAUTH_GRANT G
+                      WHERE G.ID = T.GRANT_ID AND G.LOGIN_MODE = 'DEVICE_BOUND')
+          AND ROWNUM <= 500
+        FOR UPDATE SKIP LOCKED
+    ) LOOP
+        DELETE FROM DEZHBAN.OAUTH_ACCESS_TOKEN WHERE GRANT_ID = native_token.GRANT_ID;
+        DELETE FROM DEZHBAN.OAUTH_GRANT_SCOPE WHERE GRANT_ID = native_token.GRANT_ID;
+        DELETE FROM DEZHBAN.OAUTH_GRANT WHERE ID = native_token.GRANT_ID;
+    END LOOP;
     FOR expired IN (
         SELECT C.GRANT_ID FROM DEZHBAN.OAUTH_AUTHORIZATION_CODE C
         WHERE C.EXPIRES_AT < SYSTIMESTAMP - INTERVAL '1' DAY
+          AND NOT EXISTS (SELECT 1 FROM DEZHBAN.NATIVE_OAUTH_FLOW F WHERE F.BROWSER_GRANT_ID = C.GRANT_ID)
           AND NOT EXISTS (SELECT 1 FROM DEZHBAN.OAUTH_ACCESS_TOKEN T
                           WHERE T.GRANT_ID = C.GRANT_ID AND T.EXPIRES_AT >= SYSTIMESTAMP - INTERVAL '1' DAY)
           AND ROWNUM <= 500

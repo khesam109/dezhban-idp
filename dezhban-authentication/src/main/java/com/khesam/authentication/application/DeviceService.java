@@ -74,7 +74,8 @@ class DeviceService implements DeviceBound {
                 && (purpose == ENROLL) == (flow.password() != null), INVALID_CHALLENGE);
         limits.request(flow);
         var profile = profiles.get(flow.profile());
-        require(profile != null, INELIGIBLE);
+        require(profile != null && profile.version().equals(flow.policyVersion())
+                && decode(flow.requestDigest(), 32).length == 32, INELIGIBLE);
         key(decode(flow.installationSpki(), 91));
         return profile;
     }
@@ -147,7 +148,22 @@ class DeviceService implements DeviceBound {
 
     private record Pending(DeviceChallenge row, DeviceCredential key, long user, String transcript) {}
 
-    private Pending claim(Handoff flow, Response response, Purpose purpose, Enrollment enrollment) {
+    @Override public void checkInstallation(Handoff flow, Response response) {
+        inspect(flow, response, AUTHENTICATE, null);
+    }
+
+    @Override @Transactional(propagation = Propagation.MANDATORY)
+    public void lockForGrant(Handoff flow, Decision decision) {
+        var account = owner(decision.userId(), decision.authenticatedAt());
+        var profile = profiles.get(flow.profile());
+        require(profile != null && profile.version().equals(flow.policyVersion())
+                && account.subject().equals(decision.subject()) && now().isBefore(flow.deadline())
+                && decision.binding().equals(encode(binding(flow))), STALE_PROOF);
+        var current = active(store.key(decision.authenticator()), flow, profile);
+        require(current.userId() == account.id() && current.version() == decision.keyVersion(), STALE_PROOF);
+    }
+
+    private Pending inspect(Handoff flow, Response response, Purpose purpose, Enrollment enrollment) {
         require(response != null && response.challenge() != null, INVALID_CHALLENGE);
         var pending = tx.execute(status -> {
             var row = store.challenge(response.challenge(), false);
@@ -173,6 +189,11 @@ class DeviceService implements DeviceBound {
         DeviceProof.verify(
                 key(decode(flow.installationSpki(), 91)), message, response.installationSignature());
 
+        return pending;
+    }
+
+    private Pending claim(Handoff flow, Response response, Purpose purpose, Enrollment enrollment) {
+        var pending = inspect(flow, response, purpose, enrollment);
         // Re-read under lock in a new persistence context. The claim survives all subsequent failures.
         tx.executeWithoutResult(status -> {
             var locked = store.challenge(response.challenge(), true);

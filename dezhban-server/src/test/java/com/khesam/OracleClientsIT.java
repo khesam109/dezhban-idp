@@ -196,7 +196,8 @@ class OracleClientsIT {
         oracleError(2290, () -> owner.update(sql("operations/add-redirect"),
                 Map.of("id", id.toString(), "item", CALLBACK, "mode", "MACHINE")));
         oracleError(2290, () -> owner.update(sql("operations/add-grant"),
-                Map.of("id", id.toString(), "item", "authorization_code", "mode", "MACHINE")));
+                Map.of("id", id.toString(), "item", "authorization_code", "mode", "MACHINE",
+                        "nativeGrant", com.khesam.clients.api.ClientPolicy.NATIVE_GRANT)));
         oracleError(2291, () -> publisher.publish(mobile(UUID.randomUUID(), 0, Set.of(service), CALLBACK)));
         oracleError(2291, () -> publisher.publish(machine(id, 1, delegated, verifier)));
         var permission = "P_" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);

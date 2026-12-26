@@ -79,7 +79,8 @@ class BrowserSecurityConfiguration {
         password.setAuthenticationFailureHandler((request, response, failure) -> {
             if (failure instanceof BadCredentialsException) {
                 response.setStatus(401);
-                pages.retry(request, response, completion.reference(request), completion.details(request).oauthClientId());
+                pages.retry(request, response, completion.reference(request), completion.details(request).oauthClientId(),
+                        completion.enrolling(request));
             } else {
                 response.setStatus(503);
             }
@@ -142,7 +143,7 @@ class BrowserSecurityConfiguration {
                     if (delegation != null) {
                         rules.requestMatchers(HttpMethod.GET, "/authorization/login").anonymous()
                                 .requestMatchers(HttpMethod.POST, "/authorization/cancel").anonymous()
-                                .requestMatchers(HttpMethod.GET, "/authorization/result").authenticated();
+                                .requestMatchers(HttpMethod.GET, "/authorization/result", "/authorization/restart").authenticated();
                     }
                     rules.requestMatchers(HttpMethod.GET, "/login", "/sokan/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/sokan/challenge").anonymous()

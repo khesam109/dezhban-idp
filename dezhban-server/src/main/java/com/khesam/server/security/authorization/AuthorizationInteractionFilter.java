@@ -39,6 +39,11 @@ public final class AuthorizationInteractionFilter extends OncePerRequestFilter {
         if (auth == null || auth instanceof AnonymousAuthenticationToken) {
             reference = flows.start(request.getSession(true), flow);
             destination = "/authorization/login";
+        } else if (flow.enrolling()) {
+            // Require explicit CSRF-protected logout. A GET must never invalidate another tab's session.
+            response.setStatus(303);
+            response.setHeader("Location", "/authorization/restart");
+            return;
         } else if (auth.isAuthenticated() && auth.getPrincipal() instanceof BrowserPrincipal proof
                 && flow.sokan() == (proof instanceof HardwarePrincipal)) {
             // The one-use destination rechecks the published attempt and live evidence.

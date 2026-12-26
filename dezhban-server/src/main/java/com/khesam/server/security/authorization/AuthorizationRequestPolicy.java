@@ -33,8 +33,11 @@ public final class AuthorizationRequestPolicy extends OncePerRequestFilter {
     private final URI issuer;
     private final boolean hardware;
     private final boolean issuing;
+    private final NativeFlowService nativeFlows;
 
-    public AuthorizationRequestPolicy(URI issuer, BrowserPolicy policy, Clock clock, boolean hardware, boolean issuing) {
+    public AuthorizationRequestPolicy(URI issuer, BrowserPolicy policy, Clock clock, boolean hardware, boolean issuing,
+                                      NativeFlowService nativeFlows) {
+        this.nativeFlows = nativeFlows;
         this.issuing = issuing;
         this.issuer = issuer;
         this.policy = policy;
@@ -104,8 +107,12 @@ public final class AuthorizationRequestPolicy extends OncePerRequestFilter {
             int equals = part.indexOf('=');
             if (equals <= 0 || !names.add(part.substring(0, equals))) return false;
         }
-        if (!FIELDS.equals(names) || !FIELDS.equals(request.getParameterMap().keySet())) return false;
-        for (String field : FIELDS) {
+        var expected = new HashSet<>(FIELDS);
+        if (names.contains("dezhban_enrollment") && nativeFlows != null && nativeFlows.available()) {
+            expected.add("dezhban_enrollment");
+        }
+        if (!expected.equals(names) || !expected.equals(request.getParameterMap().keySet())) return false;
+        for (String field : expected) {
             String[] values = request.getParameterValues(field);
             if (values == null || values.length != 1 || values[0].isBlank()
                     || !values[0].chars().allMatch(c -> c >= 32 && c <= 126)) return false;
@@ -140,9 +147,18 @@ public final class AuthorizationRequestPolicy extends OncePerRequestFilter {
         var start = clock.instant();
         // This token is still undergoing pre-validation. Only the downstream filter may
         // publish its minimal details, after Spring also accepts the PKCE challenge.
-        request.setDetails(new AuthorizationFlow(UUID.fromString(client.getId()), client.getClientId(), revision,
-                ClientCategory.valueOf(category), request.getRedirectUri(), request.getScopes(), start,
-                start.plus(policy.flowLifetime()), issuing ? new AuthorizationFlow.ReturnBinding(request.getState(),
-                        (String) request.getAdditionalParameters().get("code_challenge")) : null, false));
+        try {
+            var marker = (String) request.getAdditionalParameters().get("dezhban_enrollment");
+            var binding = issuing ? new AuthorizationFlow.ReturnBinding(request.getState(),
+                    (String) request.getAdditionalParameters().get("code_challenge"),
+                    marker == null ? null : NativeRequest.uuid(marker)) : null;
+            var flow = new AuthorizationFlow(UUID.fromString(client.getId()), client.getClientId(), revision,
+                    ClientCategory.valueOf(category), request.getRedirectUri(), request.getScopes(), start,
+                    start.plus(policy.flowLifetime()), binding, false);
+            if (flow.enrolling()) nativeFlows.browser(flow);
+            request.setDetails(flow);
+        } catch (IllegalArgumentException | com.khesam.authentication.domain.DeviceDenied invalid) {
+            throw new OAuth2AuthorizationCodeRequestAuthenticationException(new OAuth2Error("invalid_request"), request);
+        }
     }
 }

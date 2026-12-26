@@ -50,9 +50,9 @@ public final class LoginController {
     String mobileForm() { return form.replace("{{error}}", ""); }
 
     public void retry(HttpServletRequest request, HttpServletResponse response, String reference,
-                      String clientId) throws IOException {
+                      String clientId, boolean enrolling) throws IOException {
         // Only the previously claimed server-generated UUID is reused. Never echo a submitted identifier.
-        String retry = form.replace("{{error}}", "<p role=\"alert\">Sign-in failed. Check your details or try again later.</p>");
+        String retry = (enrolling ? BrowserPages.template("login") : form).replace("{{error}}", "<p role=\"alert\">Sign-in failed. Check your details or try again later.</p>");
         if (clientId != null) retry = BrowserPages.withClient(retry, clientId);
         pages.render(request, response, retry.replace("{{flow}}", reference));
     }
