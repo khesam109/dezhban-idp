@@ -20,8 +20,14 @@ public final class TokenAdmissionFilter extends OncePerRequestFilter {
     private final URI issuer;
     private final BrowserThrottle throttle;
     private final int limit;
+    private final boolean nativeEnabled;
 
     public TokenAdmissionFilter(URI issuer, Clock clock, BrowserPolicy policy) {
+        this(issuer, clock, policy, false);
+    }
+
+    public TokenAdmissionFilter(URI issuer, Clock clock, BrowserPolicy policy, boolean nativeEnabled) {
+        this.nativeEnabled = nativeEnabled;
         this.issuer = issuer;
         throttle = new BrowserThrottle(clock);
         limit = policy.submissionsPerMinute();
@@ -37,7 +43,9 @@ public final class TokenAdmissionFilter extends OncePerRequestFilter {
             response.setStatus(403);
             return;
         }
-        if (throttle.admit("token", request.getRemoteAddr(), limit) == null) {
+        byte[] source = throttle.admit("token", request.getRemoteAddr(), limit);
+        request.setAttribute(NativeForm.SOURCE, source);
+        if (source == null) {
             response.setHeader("Retry-After", "60");
             response.setStatus(429);
             return;
@@ -59,12 +67,22 @@ public final class TokenAdmissionFilter extends OncePerRequestFilter {
         }
     }
 
-    private static boolean supported(HttpServletRequest request) {
+    private boolean supported(HttpServletRequest request) {
         if (request.getQueryString() != null || request.getContentType() == null
                 || !request.getContentType().split(";", 2)[0].trim().equalsIgnoreCase("application/x-www-form-urlencoded")
                 || request.getContentLengthLong() < 1 || request.getContentLengthLong() > 8192) return false;
         var headers = Collections.list(request.getHeaders("Authorization"));
         if (!headers.isEmpty() && (headers.size() != 1 || !headers.getFirst().matches("(?i)Basic [A-Za-z0-9+/]{1,512}={0,2}"))) return false;
+        if (NativeGrantAuthenticationToken.TYPE.getValue().equals(request.getParameter("grant_type"))) {
+            if (!nativeEnabled || !headers.isEmpty() || request.getHeader("Cookie") != null
+                    || request.getHeader("Transfer-Encoding") != null) return false;
+            try {
+                NativeForm.read(request, "token");
+                return true;
+            } catch (com.khesam.authentication.domain.DeviceDenied invalid) {
+                return false;
+            }
+        }
         var expected = headers.isEmpty() ? PUBLIC : BASIC;
         if (!request.getParameterMap().keySet().equals(expected)) return false;
         for (String field : expected) {

@@ -63,6 +63,20 @@ class TokenAdmissionTest {
         assertThat(send(request())).isEqualTo(429);
     }
 
+    @Test void nativeGrantStaysClosedByDefault() throws Exception {
+        var request = request();
+        request.removeAllParameters();
+        request.addParameter("grant_type", com.khesam.clients.api.ClientPolicy.NATIVE_GRANT);
+        request.addParameter("client_id", "mobile");
+        request.addParameter("flow_id", java.util.UUID.randomUUID().toString());
+        request.addParameter("challenge_id", java.util.UUID.randomUUID().toString());
+        request.addParameter("scope", "read");
+        request.addParameter("device_handle", "A".repeat(43));
+        request.addParameter("installation_signature", "ignored");
+        request.addParameter("credential_signature", "ignored");
+        assertThat(send(request)).isEqualTo(400);
+    }
+
     @Test void forwardedHeadersCannotSelectAnIssuer() throws Exception {
         var other = request();
         other.setServerName("untrusted.example");

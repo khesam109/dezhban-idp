@@ -23,4 +23,5 @@
     <include file="db/changelog/clients/010-clients/changelog.xml"/>
     <include file="db/changelog/authentication/010a-device/changelog.xml"/>
     <include file="db/changelog/grants/012-authorization-code/changelog.xml"/>
+    <include file="db/changelog/grants/012a-native/changelog.xml"/>
 </databaseChangeLog>

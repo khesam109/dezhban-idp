@@ -48,8 +48,7 @@ public final class DezhbanRegisteredClients implements RegisteredClientRepositor
         if (!machine) tokens.authorizationCodeTimeToLive(Duration.ofSeconds(row.codeSeconds()));
         var client = RegisteredClient.withId(row.id().toString())
                 .clientId(row.clientId()).clientName(row.name()).clientIdIssuedAt(row.createdAt())
-                .authorizationGrantType(machine ? AuthorizationGrantType.CLIENT_CREDENTIALS
-                        : AuthorizationGrantType.AUTHORIZATION_CODE)
+                .authorizationGrantTypes(types -> row.grants().forEach(g -> types.add(new AuthorizationGrantType(g))))
                 .redirectUris(values -> values.addAll(row.redirects()))
                 .scopes(values -> values.addAll(row.scopes()))
                 .clientSettings(ClientSettings.builder().requireProofKey(!machine)

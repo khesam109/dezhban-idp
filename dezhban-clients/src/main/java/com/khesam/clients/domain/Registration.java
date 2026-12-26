@@ -49,7 +49,10 @@ public record Registration(UUID id, String clientId, String name, Instant create
                     && redirects.isEmpty() && consent == null && codeSeconds == null;
         }
         return (!confidential || category == ClientCategory.SOKAN)
-                && "DELEGATED".equals(mode) && grants.equals(Set.of("authorization_code"))
+                && "DELEGATED".equals(mode) && (grants.equals(Set.of("authorization_code"))
+                    || (category == ClientCategory.FIRST_PARTY_MOBILE && tokenSeconds <= 300
+                        && "self-contained".equals(format)
+                        && grants.equals(Set.of("authorization_code", ClientPolicy.NATIVE_GRANT))))
                 && Boolean.FALSE.equals(consent) && codeSeconds != null && codeSeconds >= 1 && codeSeconds <= 300
                 && !redirects.isEmpty() && redirects.stream().allMatch(Registration::validCallback);
     }
@@ -75,6 +78,7 @@ public record Registration(UUID id, String clientId, String name, Instant create
     }
 
     public ClientPolicy policy() {
-        return new ClientPolicy(id, clientId, category, audience, notBefore, version, redirects, scopes);
+        return new ClientPolicy(id, clientId, category, audience, notBefore, version, redirects, scopes,
+                grants.contains(ClientPolicy.NATIVE_GRANT));
     }
 }

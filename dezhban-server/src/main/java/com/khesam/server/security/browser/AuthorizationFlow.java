@@ -11,7 +11,10 @@ import java.util.UUID;
 public record AuthorizationFlow(UUID registration, String clientId, long revision, ClientCategory category,
                                 String redirect, Set<String> scopes, Instant started, Instant expires,
                                 ReturnBinding binding, boolean reused) {
-    public record ReturnBinding(String state, String challenge) {
+    public boolean enrolling() { return binding != null && binding.enrollment() != null; }
+
+    public record ReturnBinding(String state, String challenge, UUID enrollment) {
+        public ReturnBinding(String state, String challenge) { this(state, challenge, null); }
         @Override public String toString() { return "ReturnBinding[redacted]"; }
     }
 

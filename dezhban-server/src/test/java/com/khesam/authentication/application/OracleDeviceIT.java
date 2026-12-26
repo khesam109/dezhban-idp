@@ -52,6 +52,14 @@ class OracleDeviceIT {
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Lab {
+        // Phase 10A exercises only the device service. OracleNativeIT tests the real adapter with durable flows.
+        @Bean @org.springframework.context.annotation.Primary
+        DeviceBound.Clients fixtureClients(com.khesam.clients.api.ClientRegistry registry) {
+            return (flow, at) -> registry.active(flow.context().oauthClientId())
+                    .filter(p -> p.nativeEnabled() && p.id().equals(flow.registration())
+                            && p.version() == flow.revision() && p.acceptsEvidenceAt(at)).isPresent();
+        }
+
         @Bean LabProfile labProfile() { return new LabProfile(); }
     }
 
@@ -96,7 +104,7 @@ class OracleDeviceIT {
         }
         new ClientPublisher(schema, Clock.systemUTC()).publish(new ClientPublisher.Publication(CLIENT, 0,
                 PUBLIC_ID, "Fixture", ClientCategory.FIRST_PARTY_MOBILE, "urn:test:api", "none", null,
-                null, false, 90, 300, "self-contained", Set.of("https://app.example.org/callback"), Set.of(scope)));
+                null, false, 90, 300, "self-contained", Set.of("https://app.example.org/callback"), Set.of(scope)), true);
         app = new SpringApplicationBuilder(DezhbanApplication.class, Lab.class)
                 .run("--spring.profiles.active=oracle-test", "--spring.main.web-application-type=none", target);
         accounts = app.getBean(Accounts.class);
@@ -129,7 +137,7 @@ class OracleDeviceIT {
 
     private Handoff flow(PasswordPrincipal password) {
         return new Handoff("https://issuer.example.org", UUID.randomUUID(), CLIENT, 1, context(),
-                Instant.now().plusSeconds(240), installationTag, encode(installation.getPublic().getEncoded()), profile.id(), password);
+                Instant.now().plusSeconds(240), installationTag, encode(installation.getPublic().getEncoded()), profile.id(), password, encode(random()), profile.version());
     }
 
     private Handoff fresh() { return flow(password(SessionResults.Reason.CONTEXT_SAVED)); }
@@ -234,7 +242,7 @@ class OracleDeviceIT {
     @Test void staleClientRevisionAndReplacedPasswordCannotAuthorizeEnrollment() throws Exception {
         var original = fresh();
         var stale = new Handoff(original.issuer(), original.transaction(), CLIENT, 0, original.context(),
-                original.deadline(), installationTag, original.installationSpki(), profile.id(), original.password());
+                original.deadline(), installationTag, original.installationSpki(), profile.id(), original.password(), original.requestDigest(), profile.version());
         assertThatThrownBy(() -> service.enroll(stale)).isInstanceOf(DeviceDenied.class);
         var challenge = service.enroll(original);
         var key = pair();

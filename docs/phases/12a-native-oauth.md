@@ -1,6 +1,6 @@
 # Phase 12A · Native device enrollment and browserless OAuth
 
-**Database and protocol proposal for approval** · Oracle 19c, DEZHBAN, Spring Security 7.2.0
+**Approved database and protocol design** · [Implementation walkthrough](12a-walkthrough.md) · Oracle 19c, DEZHBAN, Spring Security 7.2.0
 
 ## 1. Database decision
 
@@ -60,7 +60,7 @@ Columns below follow SQL declaration order. Shared properties come last in any m
 
 ### B. Explicit registration opt-in
 
-Proposed fixed private grant identifier **`urn:uuid:6acd1aa6-bdf2-4777-af31-26e7ac79cdf4`**. This is an absolute URI for [RFC 6749 §4.5](https://www.rfc-editor.org/rfc/rfc6749#section-4.5). It is a proposed protocol constant, independent of client IDs, environment hosts and transaction IDs. Display it as *Native device sign-in* in operator documentation.
+Fixed private grant identifier **`urn:uuid:6acd1aa6-bdf2-4777-af31-26e7ac79cdf4`**. This is an absolute URI for [RFC 6749 §4.5](https://www.rfc-editor.org/rfc/rfc6749#section-4.5). It is a proposed protocol constant, independent of client IDs, environment hosts and transaction IDs. Display it as *Native device sign-in* in operator documentation.
 
 | Existing object | Proposed amendment |
 |---|---|
@@ -132,7 +132,7 @@ The approved Phase 10A design permits independent keys on several phones. Preser
 
 ### Exactly what must be bound
 
-[DeviceProof.binding](../../dezhban-authentication/src/main/java/com/khesam/authentication/security/devicebound/DeviceProof.java) already covers the issuer, transaction, registration, revision, client ID, correlation, deadline, installation identity, temporary key, profile and optional password proof. **It currently omits the OAuth grant, scopes and audience.** A database association alone would leave the signed intent incomplete.
+[DeviceProof.binding](../../dezhban-authentication/src/main/java/com/khesam/authentication/security/devicebound/DeviceProof.java) already covers the issuer, transaction, registration, revision, client ID, correlation, deadline, installation identity, temporary key, profile and optional password proof. The original Phase 10A binding omitted the OAuth grant, scopes and audience. Phase 12A covers these through the request digest. A database association alone would leave the signed intent incomplete.
 
 - Add an immutable request digest to the internal handoff and a versioned protocol transcript. Use the existing SHA-256, domain separation and length-prefixed UTF-8 field convention. Freeze interoperable vectors before exposing any endpoint. Never accept a digest supplied as a substitute for recalculating the request.
 - In order, commit to version, purpose, issuer, exact token endpoint, transaction ID, nonce, registration UUID, public client ID, decimal revision, grant identifier, audience, scope count and each exact case-sensitive scope sorted by ASCII bytes. Reject duplicates, empty entries, noncanonical binary fields and extra parameters. For ENROLL append the exact callback, state digest, S256 method and challenge. For SIGN_IN append the credential handle. Bind the profile revision and deadlines in the signed ceremony. Use the transaction ID as the correlation for native ceremonies and retain the original password correlation separately.
@@ -165,7 +165,7 @@ The trusted application verifier and approved [platform profiles](10a-device-bou
 
 ## 5. Migration and acceptance
 
-After approval, supply separate Oracle 19c SQL and XML changesets following 012-authorization-code in the [master](../../dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml). Add typed client keys, grant columns and replacement checks first. Create the flow table, constraints and supporting indexes, then the read-only view and privileges. No new DBA privilege beyond the existing owner CREATE VIEW. Restrict DEZHBAN_APP to SELECT, INSERT and column-specific transition updates on the new table and SELECT on the new view. Preserve existing audit restrictions. No runtime deletes.
+Apply the [Oracle 19c SQL and XML changesets](../../dezhban-grants/src/main/resources/db/changelog/grants/012a-native) following 012-authorization-code in the [master](../../dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml). Add typed client keys, grant columns and replacement checks first. Create the flow table, constraints and supporting indexes, then the read-only view and privileges. No new DBA privilege beyond the existing owner CREATE VIEW. Restrict DEZHBAN_APP to SELECT, INSERT and column-specific transition updates on the new table and SELECT on the new view. Preserve existing audit restrictions. No runtime deletes.
 
 Quiesce writes before migration or rollback. Leave every existing client opted out. Deploy compatible readers before publishing new grant rows. For an empty deployment reverse dependencies through Liquibase. Guard rollback before the first DDL if any native flows, opt-ins or native grant history exist. Roll forward once used. A previous reader expects exactly one grant per interactive registration and would reject a dual-grant client.
 
@@ -180,4 +180,4 @@ Clean up expired temporary rows before deleting referenced challenges or grants.
 - Test the actual signed APK on approved hardware. Reject the same package and client ID signed with a different certificate, an unapproved version, unsupported trust chain, stale challenge, unavailable evidence and a cross-device relay. Verify no native grant is issued on failure.
 - Apply bounded source, installation and account throttling before expensive processing. Keep credentials, raw device identifiers and evidence out of logs. Verify signatures and claims independently. Require vendor evidence, physical testing, revocation drills and notifications before production.
 
-**Approval requested** for the database changes, first-party-only extension grant, enrollment binding, versioned signed intent and isolated test scope. Production platform approval, refresh, sender-constrained API tokens and immediate offline revocation remain separate decisions.
+**Approved scope** covers the database changes, first-party-only extension grant, enrollment binding, versioned signed intent and isolated test scope. Production platform approval, refresh, sender-constrained API tokens and immediate offline revocation remain separate decisions.

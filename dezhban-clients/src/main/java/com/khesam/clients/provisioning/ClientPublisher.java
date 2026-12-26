@@ -1,6 +1,7 @@
 package com.khesam.clients.provisioning;
 
 import com.khesam.clients.api.ClientCategory;
+import static com.khesam.clients.api.ClientPolicy.NATIVE_GRANT;
 import com.khesam.clients.data.OracleClientRegistry;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -54,6 +55,14 @@ public final class ClientPublisher {
     public enum Withdrawal { DISABLED, RETIRED }
 
     public long publish(Publication change) {
+        return publish(change, false);
+    }
+
+    /** Every publication replaces the full grant set. Native use requires deliberate renewal. */
+    public long publish(Publication change, boolean enableNative) {
+        if (enableNative && change.category() != ClientCategory.FIRST_PARTY_MOBILE) {
+            throw new IllegalArgumentException("Only first-party mobile registrations may opt in");
+        }
         boolean machine = change.category() == ClientCategory.APPLICATION_PROVIDER;
         String mode = machine ? "MACHINE" : "DELEGATED";
         String id = change.id().toString();
@@ -70,14 +79,16 @@ public final class ClientPublisher {
         return transactions.execute(tx -> {
             if (change.expectedVersion() == 0) jdbc.update(sql("stage"), params);
             requireWinner(jdbc.update(sql("publish"), params));
-            replace("grant", id, mode, Set.of(machine ? "client_credentials" : "authorization_code"));
+            var grants = enableNative ? Set.of("authorization_code", NATIVE_GRANT)
+                    : Set.of(machine ? "client_credentials" : "authorization_code");
+            replace("grant", id, mode, grants);
             replace("redirect", id, mode, change.callbacks());
             replace("scope", id, mode, change.scopes());
 
             // Read our own uncommitted changes through the same eligibility checks as SAS. A disabled
             // or unmapped scope must roll the entire publication back, even if other scopes are usable.
             var result = registry.byId(id).orElseThrow(() -> new IllegalArgumentException("Unusable registration"));
-            if (!result.scopes().equals(change.scopes()) || !result.redirects().equals(change.callbacks())) {
+            if (!result.grants().equals(grants) || !result.scopes().equals(change.scopes()) || !result.redirects().equals(change.callbacks())) {
                 throw new IllegalArgumentException("Unusable scope or callback");
             }
             return result.version();
@@ -93,7 +104,7 @@ public final class ClientPublisher {
         jdbc.update(sql("clear-" + collection), Map.of("id", id));
         String insert = sql("add-" + collection);
         for (String item : items) {
-            jdbc.update(insert, Map.of("id", id, "mode", mode, "item", item));
+            jdbc.update(insert, Map.of("id", id, "mode", mode, "item", item, "nativeGrant", NATIVE_GRANT));
         }
     }
 

@@ -55,7 +55,7 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
         boolean hardware = hardwareEnabled && (post ? Set.of("/sokan/login", "/sokan/challenge")
                 : Set.of("/sokan/login", "/sokan/account")).contains(path);
         boolean lab = labOrigin != null && (post ? path.equals("/authorization/cancel")
-                : Set.of("/authorization/login", "/authorization/result").contains(path));
+                : Set.of("/authorization/login", "/authorization/result", "/authorization/restart").contains(path));
         if (labOrigin != null) {
             response.setHeader("Referrer-Policy", "no-referrer");
             response.setHeader("Cache-Control", "no-store");
@@ -156,7 +156,7 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
         // Both populations use the same local result. Its controller spends the winning
         // flow first, then BrowserAccess rechecks evidence. Never redirect stale OAuth to direct login.
         if (path.startsWith("/authorization/")) {
-            if (path.equals("/authorization/result")) return true;
+            if (path.equals("/authorization/result") || path.equals("/authorization/restart")) return true;
             response.setStatus(409);
             return false;
         }

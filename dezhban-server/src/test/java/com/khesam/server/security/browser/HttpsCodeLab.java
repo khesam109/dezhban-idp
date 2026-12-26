@@ -70,6 +70,10 @@ abstract class HttpsCodeLab extends HttpsBrowserLab {
     }
 
     String verify(HttpResponse<String> response, AuthorizationFixture client, UUID subject) throws Exception {
+        return verify(response, client.client, client.scope, subject);
+    }
+
+    String verify(HttpResponse<String> response, String clientId, String scope, UUID subject) throws Exception {
         assertThat(response.statusCode()).as("token response").isEqualTo(200);
         var result = new JsonMapper().readTree(response.body());
         assertThat(result.has("refresh_token") || result.has("id_token")).isFalse();
@@ -83,8 +87,8 @@ abstract class HttpsCodeLab extends HttpsBrowserLab {
         assertThat(claims.getIssuer()).isEqualTo(base);
         assertThat(claims.getAudience()).containsExactly("urn:test:api");
         assertThat(claims.getSubject()).isEqualTo(subject.toString());
-        assertThat(claims.getStringClaim("client_id")).isEqualTo(client.client);
-        assertThat(claims.getStringClaim("scope")).isEqualTo(client.scope);
+        assertThat(claims.getStringClaim("client_id")).isEqualTo(clientId);
+        assertThat(claims.getStringClaim("scope")).isEqualTo(scope);
         assertThat(claims.getClaims().keySet()).doesNotContain("username", "roles", "authenticator_id", "national_id");
         assertThat(claims.getExpirationTime().toInstant()).isAfter(Instant.now()).isEqualTo(claims.getIssueTime().toInstant().plusSeconds(300));
         return UUID.fromString(claims.getJWTID()).toString();

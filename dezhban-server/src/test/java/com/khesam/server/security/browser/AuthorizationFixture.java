@@ -47,9 +47,11 @@ final class AuthorizationFixture {
         return new ClassPathResource(path + ".sql").getContentAsString(StandardCharsets.UTF_8);
     }
 
-    void publish(long version) {
+    void publish(long version) { publish(version, false); }
+
+    void publish(long version, boolean nativeEnabled) {
         operator.publish(new ClientPublisher.Publication(id, version, client, "Lab", category, "urn:test:api",
-                "none", null, null, false, 90, 300, "self-contained", Set.of(CALLBACK), Set.of(scope)));
+                "none", null, null, false, 90, 300, "self-contained", Set.of(CALLBACK), Set.of(scope)), nativeEnabled);
     }
 
     private void confidential(String secret) {

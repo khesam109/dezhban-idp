@@ -23,7 +23,7 @@ class DeviceProofTest {
                 UUID.randomUUID(), UUID.randomUUID());
         return new Handoff("https://issuer.example.org", UUID.randomUUID(), UUID.randomUUID(), 1,
                 new LoginContext(UUID.randomUUID(), "mobile", random()), NOW.plusSeconds(deadline), UUID.randomUUID(),
-                "test", "android-test", proof);
+                "test", "android-test", proof, encode(random()), "1");
     }
 
     @Test void earliestDeadlineWinsAndEqualityIsExpired() {

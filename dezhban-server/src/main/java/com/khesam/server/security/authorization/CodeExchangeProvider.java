@@ -16,7 +16,7 @@ import java.util.UUID;
 
 import static java.time.temporal.ChronoUnit.SECONDS;
 
-/** The only grant provider installed on the issuing token endpoint. */
+/** Authorization Code provider for browser grants only. */
 public final class CodeExchangeProvider implements AuthenticationProvider {
     private final GrantStore store;
     private final CodeLookup lookup;

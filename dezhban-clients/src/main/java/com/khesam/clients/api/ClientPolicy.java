@@ -8,7 +8,19 @@ import java.util.UUID;
 
 /** One usable registration revision. Resolve again before exchanging a code or renewing a grant. */
 public record ClientPolicy(UUID id, String clientId, ClientCategory category, String audience,
-                           Instant notBefore, long version, Set<String> redirects, Set<String> scopes) {
+                           Instant notBefore, long version, Set<String> redirects, Set<String> scopes, boolean nativeEnabled) {
+    public static final String NATIVE_GRANT = "urn:uuid:6acd1aa6-bdf2-4777-af31-26e7ac79cdf4";
+
+    public ClientPolicy(UUID id, String clientId, ClientCategory category, String audience, Instant notBefore,
+                        long version, Set<String> redirects, Set<String> scopes) {
+        this(id, clientId, category, audience, notBefore, version, redirects, scopes, false);
+    }
+
+    public boolean permitsNative(Set<String> requested, EffectiveAccess user) {
+        return nativeEnabled && category == ClientCategory.FIRST_PARTY_MOBILE && permitsScopes(requested)
+                && user != null && user.eligibleScopes().containsAll(requested);
+    }
+
     public ClientPolicy {
         redirects = Set.copyOf(redirects);
         scopes = Set.copyOf(scopes);
