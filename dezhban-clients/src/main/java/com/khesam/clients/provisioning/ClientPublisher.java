@@ -60,6 +60,10 @@ public final class ClientPublisher {
 
     /** Every publication replaces the full grant set. Native use requires deliberate renewal. */
     public long publish(Publication change, boolean enableNative) {
+        // Keep the new resource-server namespace disjoint. Existing registrations remain editable.
+        if (change.expectedVersion() == 0 && change.clientId().startsWith("rs-")) {
+            throw new IllegalArgumentException("Reserved resource-server prefix");
+        }
         if (enableNative && change.category() != ClientCategory.FIRST_PARTY_MOBILE) {
             throw new IllegalArgumentException("Only first-party mobile registrations may opt in");
         }

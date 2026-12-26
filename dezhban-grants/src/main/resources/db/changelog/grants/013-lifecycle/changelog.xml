@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="013-lifecycle-01-table" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/01-table.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/01-table.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="013-lifecycle-02-keys" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/02-keys.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/02-keys.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="013-lifecycle-03-reasons" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/03-reasons.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/03-reasons.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="013-lifecycle-04-runtime" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/04-runtime.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/guard.sql" relativeToChangelogFile="true" splitStatements="false"/>
+            <sqlFile path="rollback/04-runtime.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
