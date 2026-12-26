@@ -103,6 +103,14 @@ class HardwareLogin implements HardwareTokens {
     }
 
     @Override public boolean current(HardwarePrincipal proof) {
+        return current(proof, false);
+    }
+
+    @Override public boolean currentForIntrospection(HardwarePrincipal proof) {
+        return current(proof, true);
+    }
+
+    private boolean current(HardwarePrincipal proof, boolean propagateOutage) {
         try {
             var bound = tx.execute(status -> bound(store.key(proof.authenticatorId())));
             if (bound.registration().userId() != proof.userId()) return false;
@@ -110,6 +118,8 @@ class HardwareLogin implements HardwareTokens {
             var deadline = status(bound, leaf);
             return now().isBefore(deadline) && now().isBefore(leaf.expires());
         } catch (HardwareDenial rejected) {
+            if (propagateOutage && rejected.reason() == STATUS_UNAVAILABLE)
+                throw new IllegalStateException("Certificate status unavailable");
             return false;
         }
     }

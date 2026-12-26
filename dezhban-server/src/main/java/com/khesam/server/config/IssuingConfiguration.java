@@ -48,11 +48,9 @@ class IssuingConfiguration {
     @Order(4)
     SecurityFilterChain tokenExchange(HttpSecurity http, AuthorizationServerSettings settings,
             RegisteredClientRepository clients, GrantStore store, DelegationDecision decision, Clock clock, BrowserPolicy policy,
-            ObjectProvider<NativeFlowService> nativeFlows,
-            @Value("${dezhban.authorization.signing-store}") Path path,
-            @Value("${dezhban.authorization.signing-password}") String password,
-            @Value("${dezhban.authorization.key-id}") String kid) throws Exception {
-        var generator = signingKey(path, password.toCharArray(), kid);
+            ObjectProvider<NativeFlowService> nativeFlows, SigningMaterial material) throws Exception {
+        var generator = material.generator();
+        var kid = material.kid();
         var lookup = new CodeLookup(store, clients, settings.getIssuer() + settings.getAuthorizationEndpoint());
         var exchange = new CodeExchangeProvider(store, lookup, decision, generator, kid);
         var basic = new ClientSecretAuthenticationProvider(clients, lookup);
@@ -93,7 +91,14 @@ class IssuingConfiguration {
                 .build();
     }
 
-    private static JwtGenerator signingKey(Path path, char[] password, String kid) throws Exception {
+    record SigningMaterial(String kid, JwtGenerator generator, Map<String, RSAPublicKey> verificationKeys) {}
+
+    @Bean
+    SigningMaterial signingMaterial(@Value("${dezhban.authorization.signing-store}") Path path,
+            @Value("${dezhban.authorization.signing-password}") String passphrase,
+            @Value("${dezhban.authorization.key-id}") String kid,
+            @Value("${dezhban.authorization.previous-key-ids:}") String previous) throws Exception {
+        char[] password = passphrase.toCharArray();
         try {
             if (!path.isAbsolute() || password.length == 0 || !kid.matches("[A-Za-z0-9._-]{1,128}")) {
                 throw new IllegalArgumentException("Invalid signing configuration");
@@ -123,7 +128,22 @@ class IssuingConfiguration {
                         .claim("client_id", context.getRegisteredClient().getClientId())
                         .claim("scope", String.join(" ", new TreeSet<>(context.getAuthorizedScopes())));
             });
-            return generator;
+            // A JWT header may select only an explicitly configured local key. Never follow a token URL.
+            Map<String, RSAPublicKey> keys = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            keys.put(kid, pub);
+            if (!previous.isBlank()) {
+                for (String id : previous.split(",", -1)) {
+                    if (!id.matches("[A-Za-z0-9._-]{1,128}") || !store.isCertificateEntry(id)
+                            || !(store.getCertificate(id) instanceof X509Certificate prior)
+                            || !(prior.getPublicKey() instanceof RSAPublicKey old)
+                            || old.getModulus().bitLength() < 3072
+                            || (prior.getKeyUsage() != null && !prior.getKeyUsage()[0])
+                            || keys.putIfAbsent(id, old) != null)
+                        throw new IllegalArgumentException("Invalid previous public signing certificate");
+                    prior.checkValidity();
+                }
+            }
+            return new SigningMaterial(kid, generator, Map.copyOf(keys));
         } finally {
             Arrays.fill(password, '\0');
         }

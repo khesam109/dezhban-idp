@@ -56,9 +56,13 @@ abstract class HttpsCodeLab extends HttpsBrowserLab {
     }
 
     HttpResponse<String> postToken(String body, String basic) throws Exception {
+        return postOAuth("token", body, basic);
+    }
+
+    HttpResponse<String> postOAuth(String path, String body, String basic) throws Exception {
         // Fresh connection and no CookieHandler. Redemption cannot rely on the browser container.
         try (var http = HttpClient.newBuilder().sslContext(tls).followRedirects(HttpClient.Redirect.NEVER).build()) {
-            var req = HttpRequest.newBuilder(URI.create(base + "/oauth2/token")).timeout(Duration.ofSeconds(15))
+            var req = HttpRequest.newBuilder(URI.create(base + "/oauth2/" + path)).timeout(Duration.ofSeconds(15))
                     .header("Content-Type", "application/x-www-form-urlencoded");
             if (basic != null) req.header("Authorization", "Basic " + Base64.getEncoder().encodeToString(basic.getBytes(UTF_8)));
             var response = http.send(req.POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());

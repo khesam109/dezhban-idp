@@ -15,4 +15,6 @@ public interface HardwareTokens {
     Challenge issue(UUID flow, byte[] binding);
     HardwarePrincipal verify(LoginContext context, byte[] binding, Submission response);
     boolean current(HardwarePrincipal proof);
+    /** Distinguish an unavailable status service from a definitive denial during introspection. */
+    boolean currentForIntrospection(HardwarePrincipal proof);
 }

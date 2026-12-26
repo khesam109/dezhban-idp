@@ -42,6 +42,8 @@ public interface DeviceBound {
     void checkInstallation(Handoff flow, Response response);
     /** Recheck local trust and lock the owner in the caller's final grant transaction. */
     void lockForGrant(Handoff flow, Decision decision);
+    /** Check the stored trust anchor against the currently approved local policy. */
+    boolean trusted(long authenticator, UUID registration, String profile, String policyVersion);
     Decision verify(Handoff flow, Response response);
 
     // Management receives fresh server-side owner evidence. No caller-supplied user ID.

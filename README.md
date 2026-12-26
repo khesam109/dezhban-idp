@@ -1,9 +1,10 @@
 # Dezhban
 
-Dezhban is a Java authorization server reference built one phase at a time. **Phase 12A adds a testable first-party device enrollment and browserless OAuth flow.** No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, revocation and resource-server review.
+Dezhban is a Java authorization server reference built one phase at a time. **Phase 13 adds online JWT introspection, administrative grant withdrawal and optional confidential Sokan revocation.** No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
 
 ## Start here
 
+- [Phase 13 walkthrough and tests](docs/phases/13-walkthrough.md) · [Approved design](docs/phases/13-grant-lifecycle.md) · [API credentials](dezhban-clients/src/main/resources/db/changelog/clients/013-introspectors) · [Revocation SQL and Liquibase](dezhban-grants/src/main/resources/db/changelog/grants/013-lifecycle)
 - [Phase 12A walkthrough and test guide](docs/phases/12a-walkthrough.md) · [Approved design](docs/phases/12a-native-oauth.md) · [Oracle SQL, rollback and XML](dezhban-grants/src/main/resources/db/changelog/grants/012a-native)
 - [Phase 12 walkthrough, tests and signing configuration](docs/phases/12-walkthrough.md) · [Approved Oracle design](docs/phases/12-authorization-code.md) · [SQL, rollback and XML changelog](dezhban-grants/src/main/resources/db/changelog/grants/012-authorization-code)
 - [Phase 11 authorization walkthrough, debugger stops and tests](docs/phases/11-walkthrough.md) · [Approved design and database decision](docs/phases/11-authorization-server.md)
@@ -39,6 +40,18 @@ mvn clean verify
 
 The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and the H2 test profile disables schema validation. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
 
+## Phase 13 · Should an API accept this JWT now?
+
+**Use online introspection for APIs that require current revocation status.** Signature verification alone can still succeed after a grant is withdrawn. The resource server must call Dezhban on each protected request, enforce its required scopes and deny access if a current answer is unavailable. The API integration itself belongs to Phase 14.
+
+Add the `token-lifecycle` profile to the [issuing configuration](docs/phases/12-walkthrough.md) for HTTPS POST `/oauth2/introspect`. Authenticate with a dedicated API credential bound to one audience. To also accept HTTPS POST `/oauth2/revoke` from confidential Sokan registrations, explicitly set `dezhban.lifecycle.client-revocation=true`. Both routes default to closed. Keep offline operator accounts separate from the server.
+
+Run the [local exercise](docs/phases/13-walkthrough.md#5-test-and-debug) with disposable keys and H2. It issues both browser and native tokens, tests administrative races and compares online and offline validation after revocation.
+
+```sh
+mvn -pl dezhban-server -am test -Dtest=NativeHttpsTest,AccessTokenVerifierTest,LifecycleAdmissionTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
 ## Phase 12A · Enroll a phone and sign in again
 
 The first login uses the browser, a fresh password and Authorization Code with S256. The customer can then opt in to a device-bound credential. A returning customer proves control of an approved installation and the registered user key through a private extension grant. The API receives a short-lived access JWT. The phone never receives the password.
@@ -67,7 +80,7 @@ The authorization profiles are mutually exclusive. For a first exercise, run the
 mvn -pl dezhban-server -am -Poracle-it -Dit.test=OracleCodeIT verify
 ```
 
-A confirmed replay records revocation in Oracle. An offline API can continue accepting the JWT until expiry. This phase has no refresh, introspection or public key publication endpoint. A bearer token cannot authorize native key enrollment.
+A confirmed replay records revocation in Oracle. An offline API can continue accepting the JWT until expiry. Phase 13 adds the online check. Refresh and public key publication remain outside this phase. A bearer token cannot authorize native key enrollment.
 
 ## Phase 11 · Follow an authorization request
 
@@ -250,7 +263,8 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [11 · authorization lab](docs/phases/11-walkthrough.md) | Authorization Server foundations, browser login attribution and delegation checks |
 | [12 · code exchange](docs/phases/12-walkthrough.md) | Authorization Code issuance and exchange with S256 PKCE |
 | [12A · native OAuth](docs/phases/12a-walkthrough.md) | Bind the [approved device enrollment](docs/decisions/002-native-device-enrollment.md) to OAuth and test first-party browserless sign-in |
-| 13–16 | Broader grant lifecycle, revocation, resource servers, consent and refresh |
+| [13 · online status](docs/phases/13-walkthrough.md) | Grant lifecycle, administrative revocation and token introspection |
+| 14–16 | Resource servers, consent and refresh |
 | 17–19 | Administration, operational hardening and OpenID Connect |
 
 The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method.
