@@ -1,10 +1,10 @@
 # Phase 13 · Grant lifecycle, revocation and introspection
 
-**Database proposal for review · Oracle 19c · DEZHBAN · No migration applied**
+**Approved design · Oracle 19c · DEZHBAN** · [Implementation, operational guidance and test plan](13-walkthrough.md)
 
-[Phase 12](12-authorization-code.md#1-storage-decision) brought token persistence forward so code consumption and token creation could commit together. [Phase 12A](12a-native-oauth.md#c-native-grant-provenance) added device grants with no code or browser session. This proposal covers both. The core question is whether a particular API may accept a particular issued access token **now**.
+[Phase 12](12-authorization-code.md#1-storage-decision) brought token persistence forward so code consumption and token creation could commit together. [Phase 12A](12a-native-oauth.md#c-native-grant-provenance) added device grants with no code or browser session. This phase covers both. The core question is whether a particular API may accept a particular issued access token **now**.
 
-## 1. Recommended database changes
+## 1. Database changes
 
 Keep the existing grant, historical scope set, authorization code and access token. Add **two small tables** for facts the current schema cannot represent and widen **one check constraint**. No grant backfill, raw bearer storage, JSON, second schema or new session store. Continue with at most one access token per grant. Review that cardinality again before introducing refresh.
 
@@ -57,7 +57,7 @@ Provision a fresh 32-byte cryptographically random secret per identity, encoded 
 
 This is a dedicated resource-server credential registry in the clients module. It grants no token issuance, administration or revocation rights. Use an endpoint-specific lookup and separate authentication path. Keep the existing four OAuth client categories unchanged. Reject ID collisions during provisioning and never fall back to the ordinary client registry. The prefix aids operations. It supplies no authentication. One audience may have several API replicas or deployment credentials. The existing grant audience is an immutable value, with no audience catalog to reference. Creating a synthetic OAuth client with a grant type just to inspect tokens would confer unrelated privileges.
 
-**Trade-off for approval.** This adds credential rotation work. If the organization already operates an authenticated API gateway or workload identity service, delegating caller authentication there could remove this table. The proposed baseline works with direct TLS and Oracle without assuming that infrastructure. No shared mobile secret and no new mTLS prerequisite.
+**Operational trade-off.** This adds credential rotation work. If the organization already operates an authenticated API gateway or workload identity service, delegating caller authentication there could remove this table. The proposed baseline works with direct TLS and Oracle without assuming that infrastructure. No shared mobile secret and no new mTLS prerequisite.
 
 ### C. Existing code and token records
 
@@ -98,7 +98,7 @@ A browser token can still authorize a pending phone enrollment through the separ
 
 For example, the payments API may inspect a token issued to the mobile application for the payments audience. A statement service with a different audience receives no token details. In the successful response, client_id still identifies the mobile application.
 
-The confidential-client endpoint is an explicit proposal for review in addition to the planned administrative path. It covers the confidential Sokan configuration that already exists. If all deployed Sokan registrations are public, leave that route disabled. Machine issuance, refresh grants, consent, opaque issuance, resource-server deployment and OIDC remain separate reviews.
+The confidential-client endpoint is optional. It covers the confidential Sokan configuration that already exists. If all deployed Sokan registrations are public, leave that route disabled. Machine issuance, refresh grants, consent, opaque issuance, resource-server deployment and OIDC remain separate reviews.
 
 ### Online activity decision
 
@@ -121,7 +121,7 @@ Keep the [token exchange chain](../../dezhban-server/src/main/java/com/khesam/se
 ### Schema ownership and maintenance
 
 - Keep all objects in DEZHBAN. Put the API credential definition in the clients changelog and administrative evidence and token rules in grants. Preserve the [existing module boundaries](../decisions/001-foundation.md). Shared columns lead SQL declarations and appear last in any mapped entity. Neither new table needs a sequence, partition key or background status job.
-- The proposed XML master order after 012a is tables, keys and checks, replacement token check, then privileges. Install the wider check before dropping the old one. Supply forward and rollback Oracle scripts separately after approval. Keep both new endpoints off by default. Existing tokens need no rewrite.
+- After 012a, create the introspector table, constraints and client ID view, then the audit table, constraints, replacement token check and privileges. Install the wider check before dropping the old one. Forward and rollback scripts are separate. Keep both new endpoints off by default. Existing tokens need no rewrite.
 - Give DEZHBAN_APP read-only access to the introspector registry. Keep its narrow existing code and token update privileges. No runtime admin audit writes. Use a separate offline provisioning identity for service credentials. Use a dedicated revocation operator role with read access to required grant facts and prior administrative outcomes, column-limited terminal updates and insert-only audit writes. Bind the actor to an individually authenticated operator. The operational job must enforce one-way updates, and DBA auditing must cover direct privileged changes.
 - Update [owner maintenance](../../db/oracle/phase-12-expired-grants.sql) to exclude grants with retained administrative evidence on both paths before any child deletion. Preserve source attempts. Archive or delete held records only under an approved retention policy. No runtime deletes.
 - Rollback requires quiesced writers and a check before the first Oracle DDL. Refuse rollback while administrative evidence, new reason values or provisioned API identities would be lost. Prefer disabling the routes and rolling forward. Test clean migration, upgrade from 012a and rollback on a disposable Oracle 19c service.
@@ -132,5 +132,3 @@ Keep the [token exchange chain](../../dezhban-server/src/main/java/com/khesam/se
 - Exercise interactive, reused and native evidence. Check cutoff boundaries, stale client revision, factor removal, lost scope, disabled API credential, wrong audience, incorrect signature, unknown key and key rotation.
 - Confirm a revoked JWT remains cryptographically verifiable offline while authorized introspection returns inactive. Check the API fails closed on timeout. Confirm logs contain no token, code, service secret or personal identity data.
 - Verify old client registrations, browser login, mobile activation and the non-issuing lab remain unchanged by default. Validate privileges, execution plans, cleanup holds and time comparisons on Oracle 19c.
-
-**Approval requested** for the two tables, widened token reason constraint, offline operator action, audience-specific introspection and optional confidential-client revocation. No Java, SQL or Liquibase changes are part of this review.
