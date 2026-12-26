@@ -2,12 +2,14 @@ package com.khesam.server.security.browser;
 
 import com.khesam.DezhbanApplication;
 import com.khesam.authentication.api.*;
-import com.khesam.clients.api.ClientCategory;
 import com.khesam.authentication.api.HardwareTokens.*;
 import com.khesam.authentication.application.HardwareProvisioner;
 import com.khesam.authentication.domain.HardwareDenial;
+import com.khesam.clients.api.ClientCategory;
+import com.khesam.clients.provisioning.IntrospectorPublisher;
 import com.khesam.identity.api.*;
 import com.sun.net.httpserver.*;
+
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -16,7 +18,6 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
-import javax.net.ssl.*;
 import java.net.*;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
@@ -26,6 +27,7 @@ import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.net.ssl.*;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -86,12 +88,12 @@ class OracleHardwareIT extends HttpsCodeLab {
                             "spring.datasource.username", "DEZHBAN",
                             "spring.datasource.password", System.getenv("DEZHBAN_MIGRATION_PASSWORD")))));
         }
-        String web = format == Format.RAW_RSA ? "hardware,authorization-code" : "hardware,authorization-lab";
+        String web = format == Format.RAW_RSA ? "hardware,authorization-code,token-lifecycle" : "hardware,authorization-lab";
         return app.run("--spring.profiles.active=" + (offline ? "hardware-provision" : web),
                 "--spring.datasource.url=" + url, "--server.address=127.0.0.1", "--server.port=" + (offline ? 0 : port),
                 "--dezhban.authorization.issuer=https://127.0.0.1:" + port,
                 "--server.ssl.enabled=true", "--server.ssl.key-store=" + temp.resolve("https.p12").toUri(),
-                "--dezhban.hardware.trust-profile=synthetic", "--dezhban.hardware.revision=1",
+                "--dezhban.lifecycle.client-revocation=true", "--dezhban.hardware.trust-profile=synthetic", "--dezhban.hardware.revision=1",
                 "--dezhban.hardware.audience=https://sokan.example.org", "--dezhban.hardware.format=" + format,
                 "--dezhban.hardware.scheme=PSS_SHA256", "--dezhban.hardware.validator-url=" + endpoint,
                 "--dezhban.hardware.policy-oid=" + TestCompanyToken.POLICY,
@@ -203,7 +205,26 @@ class OracleHardwareIT extends HttpsCodeLab {
                 var body = exchange(panel, value).replace("&client_id=" + panel.client, "");
                 assertThat(postToken(body, panel.client + ":wrong").statusCode()).isEqualTo(401);
                 assertThat(postToken(body.replace(VERIFIER, "x".repeat(43)), basic).body()).contains("invalid_grant");
-                verify(postToken(body, basic), panel, subject);
+                var issued = postToken(body, basic);
+                verify(issued, panel, subject);
+                var token = "token=" + JSON.readTree(issued.body()).get("access_token").asString();
+                var publisher = new IntrospectorPublisher(audit.getDataSource());
+                var apiId = "rs-" + UUID.randomUUID();
+                var api = apiId + ":" + publisher.provision(apiId, "urn:test:api", Instant.now().plusSeconds(600));
+                assertThat(postOAuth("introspect", token, basic).statusCode()).isEqualTo(401);
+                assertThat(postOAuth("introspect", token, api).body()).contains("\"active\":true");
+                state = "DOWN";
+                assertThat(postOAuth("introspect", token, api).statusCode()).isEqualTo(503);
+                state = "GOOD";
+                assertThat(postOAuth("revoke", token, panel.client + ":wrong").statusCode()).isEqualTo(401);
+                assertThat(postOAuth("introspect", token, api).body()).contains("\"active\":true");
+                for (int retry = 0; retry < 2; retry++) {
+                    var revoked = postOAuth("revoke", token, basic);
+                    assertThat(revoked.statusCode()).isEqualTo(200);
+                    assertThat(revoked.body()).isEmpty();
+                    assertThat(postOAuth("introspect", token, api).body()).isEqualTo("{\"active\":false}");
+                }
+                assertThat(publisher.disable(apiId)).isTrue();
                 var pending = code(browser.send(AuthorizationFixture.destination(browser.send(panel.request(), null), "result"), null));
                 state = "DOWN";
                 assertThat(postToken(body.replace(value, pending), basic).statusCode()).isNotEqualTo(200);
