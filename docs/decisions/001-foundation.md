@@ -2,7 +2,7 @@
 
 ## Module ownership
 
-One deployable, one persistence unit and one local transaction manager keep changes such as code consumption and token creation atomic. The module graph below points from consumer to provider.
+The authorization server has one deployable, one persistence unit and one local transaction manager to keep changes such as code consumption and token creation atomic. The [Phase 14 API lab](../phases/14-resource-server-lab.md) runs in a separate process and communicates with the server over HTTPS. It has no database or application module dependencies. The module graph below points from consumer to provider.
 
 ```text
 server  →  identity, authentication, access, clients, grants

@@ -1,12 +1,12 @@
 # Phase 14 · Resource server lab
 
-**Database and architecture proposal for review.** This branch contains documentation only. Phase 13 already implements [online introspection and revocation](13-walkthrough.md). Phase 14 would introduce the **API that asks Dezhban about a bearer token**.
+**Approved database and architecture decision.** [Implementation walkthrough and tests](14-walkthrough.md). Phase 13 already implements [online introspection and revocation](13-walkthrough.md). Phase 14 introduces the **API that asks Dezhban about a bearer token**.
 
 ## 1. Database decision
 
-**Keep the Oracle 19c schema unchanged. Give the lab no database account or access to DEZHBAN.** The lab will run without a JDBC driver, JPA, Liquibase, Redis or a session store. There are no new tables, indexes, constraints, sequences, grants, DDL scripts or XML changesets to approve.
+**Keep the Oracle 19c schema unchanged. Give the lab no database account or access to DEZHBAN.** The lab runs without a JDBC driver, JPA, Liquibase, Redis or a session store. There are no new tables, indexes, constraints, sequences, grants, DDL scripts or XML changesets in this phase.
 
-| Fact | Owner and proposed treatment |
+| Fact | Owner and treatment |
 |---|---|
 | API identity | Use one new, expiring lab credential in the existing [OAUTH_INTROSPECTOR](../../dezhban-clients/src/main/resources/db/changelog/clients/013-introspectors/sql/01-table.sql) registry, bound to the exact lab audience. The lab receives the ID and secret through protected configuration. |
 | Who may request the lab scopes | Dezhban owns the existing OAuth client, allowed scopes, roles, permissions and assignments. Use a dedicated test mobile registration, synthetic user and a separate test audience. |
@@ -16,7 +16,7 @@
 
 ### Existing data needed for a real integration exercise
 
-No schema migration is needed. **Seeding a disposable Dezhban environment is a separate data operation.** The standalone protocol tests can use a local HTTPS test double with no Oracle service. A real two-application test needs the following existing records on the Dezhban side.
+No schema migration is needed. **Seeding a disposable Dezhban environment is a separate data operation.** The standalone protocol tests can use a local HTTPS test double with no Oracle service. A manual exercise against Oracle uses the following records on the Dezhban side. The automated two-process journey instead uses H2 with local client and permission fixtures.
 
 1. A synthetic enabled mobile account with an active password and a test role. Define three delegated scopes and link each to an appropriate active permission. [Effective access](../../dezhban-access/src/main/resources/access/effective-access.sql) requires every linked permission. A scope with zero requirements is ineligible.
 2. A first-party mobile OAuth registration with Authorization Code, S256 PKCE, an approved test redirect and audience `urn:dezhban:lab:banking`. Permit the three scopes below. Request different subsets during login to test authorization.
@@ -41,9 +41,9 @@ Scope checks and synthetic banking operation
 
 The mobile customer is the subject, the mobile registration is the issuing client and the banking API is the introspection caller. This distinction explains why a public client can obtain a token while the API keeps its own secret. [Phase 13](13-grant-lifecycle.md#3-who-may-ask-dezhban-about-a-token) already enforces audience isolation.
 
-### Proposed package responsibilities
+### Package responsibilities
 
-All names below are proposals within `com.khesam.resourceserverlab`.
+All classes are within `com.khesam.resourceserverlab`.
 
 | Package and class | Responsibility and dependencies |
 |---|---|
@@ -91,15 +91,13 @@ The locally resolved 7.2.0 resource-server JAR and Boot 4.2.0 dependency managem
 
 - [BearerTokenAuthenticationFilter](https://github.com/spring-projects/spring-security/blob/7.2.0/oauth2/oauth2-resource-server/src/main/java/org/springframework/security/oauth2/server/resource/web/authentication/BearerTokenAuthenticationFilter.java) handles bearer authentication. Keep Spring's filter and provider.
 - [OpaqueTokenAuthenticationProvider](https://github.com/spring-projects/spring-security/blob/7.2.0/oauth2/oauth2-resource-server/src/main/java/org/springframework/security/oauth2/server/resource/authentication/OpaqueTokenAuthenticationProvider.java) distinguishes BadOpaqueTokenException from OAuth2IntrospectionException. The former becomes InvalidBearerTokenException and the latter becomes AuthenticationServiceException. Verify the external 401 and 503 responses at the HTTP boundary.
-- [RestClientOpaqueTokenIntrospector](https://github.com/spring-projects/spring-security/blob/7.2.0/oauth2/oauth2-resource-server/src/main/java/org/springframework/security/oauth2/server/resource/introspection/RestClientOpaqueTokenIntrospector.java) is the standard synchronous option. It normalizes some input values, including string active values. The proposed stricter adapter uses Spring RestClient behind the [OpaqueTokenIntrospector interface](https://github.com/spring-projects/spring-security/blob/7.2.0/oauth2/oauth2-resource-server/src/main/java/org/springframework/security/oauth2/server/resource/introspection/OpaqueTokenIntrospector.java) so malformed responses stay distinguishable from an explicit inactive result. This adds a small amount of parsing code and contract tests.
+- [RestClientOpaqueTokenIntrospector](https://github.com/spring-projects/spring-security/blob/7.2.0/oauth2/oauth2-resource-server/src/main/java/org/springframework/security/oauth2/server/resource/introspection/RestClientOpaqueTokenIntrospector.java) is the standard synchronous option. It normalizes some input values, including string active values. The stricter adapter uses Spring RestClient behind the [OpaqueTokenIntrospector interface](https://github.com/spring-projects/spring-security/blob/7.2.0/oauth2/oauth2-resource-server/src/main/java/org/springframework/security/oauth2/server/resource/introspection/OpaqueTokenIntrospector.java) so malformed responses stay distinguishable from an explicit inactive result. This adds a small amount of parsing code and contract tests.
 - Protocol references include [RFC 7662](https://www.rfc-editor.org/rfc/rfc7662#section-2) and [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-3). The 503 mapping is an application availability policy.
 
-## 5. Acceptance criteria after approval
+## 5. Acceptance criteria
 
 - Independent startup without a database or Dezhban implementation dependency. Refuse unsafe or incomplete configuration. Verify the lab remains outside the authorization server artifact.
 - HTTPS contract tests with a controlled upstream for malformed data, wrong audience, redirects, timeouts, failed API authentication, throttling and token expiry. Verify exact outbound authentication, bounded form transport, no cookie propagation and no sensitive logging.
 - Real Dezhban over HTTPS with a disposable test identity and audience. Verify the existing [Phase 13 journey](../../dezhban-server/src/test/java/com/khesam/server/security/browser/NativeLab.java) and the new API agree on token status. Exercise 200, 401, 403 and 503, and verify a repeated request makes a fresh check.
 - Verify denial at the service boundary when the transfer scope is missing. Confirm no operation moves money and no protected service runs after an authentication failure.
 - Document debugger stops, credential rotation, TLS trust setup and separate startup commands. Measure the online dependency before recommending production limits.
-
-**Approval requested** for zero schema changes, reuse of existing test data structures, one independent stateless lab module and the proposed enforcement and failure behavior. No implementation or data provisioning has started.
