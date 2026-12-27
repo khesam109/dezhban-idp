@@ -4,6 +4,7 @@ Dezhban is a Java authorization server reference built one phase at a time. **Ph
 
 ## Start here
 
+- [Phase 15 consent proposal](docs/phases/15-authorization-consent.md) · Oracle decision history, scope selection, reuse and withdrawal. Pending approval.
 - [Phase 14 walkthrough and debugger guide](docs/phases/14-walkthrough.md) · [Approved design](docs/phases/14-resource-server-lab.md) · [Standalone banking API](dezhban-resource-server-lab) · [Two-process HTTPS test](dezhban-server/src/test/java/com/khesam/server/security/browser/BankingJourney.java)
 - [Phase 13 walkthrough and tests](docs/phases/13-walkthrough.md) · [Approved design](docs/phases/13-grant-lifecycle.md) · [API credentials](dezhban-clients/src/main/resources/db/changelog/clients/013-introspectors) · [Revocation SQL and Liquibase](dezhban-grants/src/main/resources/db/changelog/grants/013-lifecycle)
 - [Phase 12A walkthrough and test guide](docs/phases/12a-walkthrough.md) · [Approved design](docs/phases/12a-native-oauth.md) · [Oracle SQL, rollback and XML](dezhban-grants/src/main/resources/db/changelog/grants/012a-native)
@@ -280,7 +281,8 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [12A · native OAuth](docs/phases/12a-walkthrough.md) | Bind the [approved device enrollment](docs/decisions/002-native-device-enrollment.md) to OAuth and test first-party browserless sign-in |
 | [13 · online status](docs/phases/13-walkthrough.md) | Grant lifecycle, administrative revocation and token introspection |
 | [14 · resource server lab](docs/phases/14-walkthrough.md) | Online introspection from an independent API, scope checks and failure handling |
-| 15–16 | Consent and refresh |
+| [15 · database review](docs/phases/15-authorization-consent.md) | OAuth authorization consent, partial approval and withdrawal |
+| 16 | Refresh |
 | 17–19 | Administration, operational hardening and OpenID Connect |
 
 The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method.
