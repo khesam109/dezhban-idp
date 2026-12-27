@@ -1,9 +1,10 @@
 # Dezhban
 
-Dezhban is a Java authorization server reference built one phase at a time. **Phase 13 adds online JWT introspection, administrative grant withdrawal and optional confidential Sokan revocation.** No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
+Dezhban is a Java authorization server reference built one phase at a time. **Phase 14 adds a separate banking API lab that checks each bearer token online with Dezhban.** No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
 
 ## Start here
 
+- [Phase 14 walkthrough and debugger guide](docs/phases/14-walkthrough.md) · [Approved design](docs/phases/14-resource-server-lab.md) · [Standalone banking API](dezhban-resource-server-lab) · [Two-process HTTPS test](dezhban-server/src/test/java/com/khesam/server/security/browser/BankingJourney.java)
 - [Phase 13 walkthrough and tests](docs/phases/13-walkthrough.md) · [Approved design](docs/phases/13-grant-lifecycle.md) · [API credentials](dezhban-clients/src/main/resources/db/changelog/clients/013-introspectors) · [Revocation SQL and Liquibase](dezhban-grants/src/main/resources/db/changelog/grants/013-lifecycle)
 - [Phase 12A walkthrough and test guide](docs/phases/12a-walkthrough.md) · [Approved design](docs/phases/12a-native-oauth.md) · [Oracle SQL, rollback and XML](dezhban-grants/src/main/resources/db/changelog/grants/012a-native)
 - [Phase 12 walkthrough, tests and signing configuration](docs/phases/12-walkthrough.md) · [Approved Oracle design](docs/phases/12-authorization-code.md) · [SQL, rollback and XML changelog](dezhban-grants/src/main/resources/db/changelog/grants/012-authorization-code)
@@ -40,9 +41,23 @@ mvn clean verify
 
 The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and the H2 test profile disables schema validation. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
 
+## Phase 14 · Follow a JWT into a banking API
+
+The [resource server lab](dezhban-resource-server-lab/pom.xml) runs independently. Dezhban issues tokens and answers introspection. The banking API checks the result, enforces read scopes on the request and a transfer scope on the service. All data is synthetic. Transfers are previews only. There are no database changes.
+
+For the quickest end-to-end exercise, build the banking JAR and run the dedicated journey from the repository root. It needs Java 25, Maven and loopback HTTPS. It creates disposable certificates and starts both applications without external credentials or Oracle.
+
+```sh
+mvn -pl dezhban-resource-server-lab package
+mvn -pl dezhban-server -am test -Dtest=BankingJourney -Dsurefire.failIfNoSpecifiedTests=false \
+  -Dbanking.lab.jar="$PWD/dezhban-resource-server-lab/target/dezhban-resource-server-lab-0.1.0-SNAPSHOT.jar"
+```
+
+[BankingJourney](dezhban-server/src/test/java/com/khesam/server/security/browser/BankingJourney.java) explicitly launches the packaged API. The default build runs the [isolated HTTPS contract tests](dezhban-resource-server-lab/src/test/java/com/khesam/resourceserverlab/BankingHttpsTest.java). Follow the [walkthrough](docs/phases/14-walkthrough.md) to compare 401, 403 and 503, step through both applications and configure a separate test environment.
+
 ## Phase 13 · Should an API accept this JWT now?
 
-**Use online introspection for APIs that require current revocation status.** Signature verification alone can still succeed after a grant is withdrawn. The resource server must call Dezhban on each protected request, enforce its required scopes and deny access if a current answer is unavailable. The API integration itself belongs to Phase 14.
+**Use online introspection for APIs that require current revocation status.** Signature verification alone can still succeed after a grant is withdrawn. The resource server must call Dezhban on each protected request, enforce its required scopes and deny access if a current answer is unavailable. The [banking API lab](docs/phases/14-walkthrough.md) demonstrates this integration.
 
 Add the `token-lifecycle` profile to the [issuing configuration](docs/phases/12-walkthrough.md) for HTTPS POST `/oauth2/introspect`. Authenticate with a dedicated API credential bound to one audience. To also accept HTTPS POST `/oauth2/revoke` from confidential Sokan registrations, explicitly set `dezhban.lifecycle.client-revocation=true`. Both routes default to closed. Keep offline operator accounts separate from the server.
 
@@ -264,7 +279,8 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [12 · code exchange](docs/phases/12-walkthrough.md) | Authorization Code issuance and exchange with S256 PKCE |
 | [12A · native OAuth](docs/phases/12a-walkthrough.md) | Bind the [approved device enrollment](docs/decisions/002-native-device-enrollment.md) to OAuth and test first-party browserless sign-in |
 | [13 · online status](docs/phases/13-walkthrough.md) | Grant lifecycle, administrative revocation and token introspection |
-| 14–16 | Resource servers, consent and refresh |
+| [14 · resource server lab](docs/phases/14-walkthrough.md) | Online introspection from an independent API, scope checks and failure handling |
+| 15–16 | Consent and refresh |
 | 17–19 | Administration, operational hardening and OpenID Connect |
 
 The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method.

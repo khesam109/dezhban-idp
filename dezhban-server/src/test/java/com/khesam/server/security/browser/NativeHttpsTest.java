@@ -82,7 +82,7 @@ class NativeHttpsTest extends NativeLab {
         }
     }
 
-    private void schema(JdbcTemplate jdbc) throws Exception {
+    static void schema(JdbcTemplate jdbc) throws Exception {
         for (String file : List.of("identity/002-accounts/sql/03-end-user", "authentication/004-authenticators/sql/01-authenticator-seq",
                 "authentication/004-authenticators/sql/02-authenticator", "authentication/005-passwords/sql/02-password",
                 "authentication/005-passwords/sql/04-guard", "authentication/005-passwords/sql/06-attempt",

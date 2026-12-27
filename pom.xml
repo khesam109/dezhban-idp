@@ -28,5 +28,6 @@
         <module>dezhban-grants</module>
         <module>dezhban-server</module>
         <module>dezhban-import</module>
+        <module>dezhban-resource-server-lab</module>
     </modules>
 </project>
