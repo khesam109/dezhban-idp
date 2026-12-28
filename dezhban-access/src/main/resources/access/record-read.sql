@@ -1,0 +1,4 @@
+INSERT INTO DEZHBAN.ADMIN_ACCOUNT_READ
+    (ID, ACTOR_SUBJECT, CLIENT_REGISTRATION_ID, CLIENT_ID, CLIENT_VERSION,
+     GRANT_ID, ACCESS_JTI, TARGET_SUBJECT, OUTCOME)
+VALUES (:id, :subject, :registration, :client, :version, :grant, :jti, :target, :outcome)
