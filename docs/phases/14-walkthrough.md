@@ -9,7 +9,7 @@ Dezhban records the withdrawal. The banking API learns about it by asking Dezhba
 From the repository root, use JDK 25 with keytool and Maven 3.9.x.
 
 ```sh
-mvn -pl dezhban-resource-server-lab package
+mvn -pl dezhban-resource-server-lab -am package
 mvn -pl dezhban-server -am test -Dtest=BankingJourney -Dsurefire.failIfNoSpecifiedTests=false \
   -Dbanking.lab.jar="$PWD/dezhban-resource-server-lab/target/dezhban-resource-server-lab-0.1.0-SNAPSHOT.jar"
 ```

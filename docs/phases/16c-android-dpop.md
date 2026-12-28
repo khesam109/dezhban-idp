@@ -1,6 +1,6 @@
 # Phase 16C · Android refresh and proof of possession
 
-**Database and security proposal for approval** · Baseline [Phase 16B](16b-walkthrough.md) at `0c39323`. Documentation only. All mobile issuance remains unchanged until approval and implementation.
+**Approved design** · Baseline [Phase 16B](16b-walkthrough.md) at `0c39323`. This review describes the starting point and decisions. See the [implementation and verification guide](16c-walkthrough.md) for the resulting code and remaining production work.
 
 ## 1. Decision and database impact
 
@@ -171,7 +171,7 @@ The JOSE module exposes DPoPProofJwtDecoderFactory and DPoPProofReplayValidator.
 - Race identical proofs and distinct proofs, restart a verifier, simulate a lost response and force a failed commit. Confirm that replay protection survives process loss, an incorrect key cannot close a family, and a distinct valid reuse closes only the affected family. Prove cleanup retains a live successor after A0 expires.
 - Verify device revocation, sign-out, policy withdrawal and key loss. Confirm no secrets, raw proofs, app evidence or device identifiers enter logs. Measure Oracle contention and end-to-end tail latency at realistic API rates.
 
-**Approval requested** · Approve the isolated Android pilot, the one-table and six-column schema change, the per-grant key with no biometric prompt on individual requests, and shared replay checks through authenticated online introspection. Approval would cover the reference server and banking lab with synthetic Android evidence. Production APK trust and live rollout require separate verification.
+**Approved scope** · Isolated Android reference server and banking lab with synthetic Android evidence. Production APK trust and live rollout require separate verification.
 
 ### References
 

@@ -9,7 +9,7 @@ The [approved design](15-authorization-consent.md) adds a user decision between 
 From the repository root with Java 25 and Maven 3.9.x, run the following commands. The second test is deliberately outside the default Maven test patterns because it launches the first JAR.
 
 ```sh
-mvn -pl dezhban-resource-server-lab package
+mvn -pl dezhban-resource-server-lab -am package
 mvn -pl dezhban-server -am test -Dtest=BankingJourney -Dsurefire.failIfNoSpecifiedTests=false \
   -Dbanking.lab.jar="$PWD/dezhban-resource-server-lab/target/dezhban-resource-server-lab-0.1.0-SNAPSHOT.jar"
 ```
