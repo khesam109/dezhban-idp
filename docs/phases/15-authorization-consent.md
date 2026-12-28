@@ -1,6 +1,6 @@
 # Phase 15 · OAuth authorization consent
 
-**Oracle 19c database and architecture proposal for approval.** Documentation only. Phase 14 is the baseline. No migrations, application changes or partner activation are included in this review.
+**Approved Oracle 19c database and architecture design.** This document preserves the design reviewed against Phase 14. See the [implementation walkthrough](15-walkthrough.md) for executable tests, activation and the migration sequence.
 
 ## 1. Database decision
 
@@ -186,4 +186,4 @@ No new Maven module. Server orchestration uses feature APIs. The grants module h
 - Race first approvals, approval against withdrawal, exchange against withdrawal and a second disconnect. Verify stale operations fail safely, audit and code writes roll back together, and no response releases a code before commit.
 - Repeat the [two-process banking journey](../../dezhban-server/src/test/java/com/khesam/server/security/browser/BankingJourney.java) with a narrowed scope and withdrawal. Prove 403 for a missing scope, 401 after disconnection and 503 for dependency failure.
 
-**Approval requested.** Review the three-table design, optional grant reference, scope selection, default one-time approval with limited opt-in reuse, full client disconnection and separation from native and partner onboarding. The 30-day limit is a proposed product policy, independent of OAuth token lifetime.
+**Approved scope.** The 30-day limit is a product policy independent of OAuth token lifetime. Partner onboarding and native consent remain outside this phase.
