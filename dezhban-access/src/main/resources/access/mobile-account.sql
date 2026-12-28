@@ -1,0 +1,15 @@
+-- Reuse the same held and eligible CTEs as token issuance. No gate row means
+-- denied. A gate row with a null subject means there was no mobile target.
+, permitted AS (
+    SELECT 1 FROM DEZHBAN.END_USER actor
+    WHERE actor.ID = :userId AND actor.USER_TYPE = 'SOKAN_USER'
+      AND EXISTS (SELECT 1 FROM held WHERE PERMISSION_CODE = 'MOBILE_ACCOUNT_READ')
+      AND EXISTS (SELECT 1 FROM eligible WHERE SCOPE_CODE = :scope)
+)
+SELECT u.SUBJECT, u.ENABLED, r.ROLE_CODE, r.STATUS
+FROM permitted
+LEFT JOIN DEZHBAN.END_USER u ON u.SUBJECT COLLATE BINARY = :target AND u.USER_TYPE = 'MOBILE_USER'
+LEFT JOIN DEZHBAN.USER_ROLE_ASSIGNMENT a ON a.USER_ID = u.ID AND a.USER_TYPE = u.USER_TYPE
+    AND a.REVOKED_AT IS NULL AND a.CREATED_AT <= SYSTIMESTAMP
+LEFT JOIN DEZHBAN.ACCESS_ROLE r ON r.ID = a.ROLE_ID AND r.USER_TYPE = a.USER_TYPE
+ORDER BY r.ROLE_CODE COLLATE BINARY

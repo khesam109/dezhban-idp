@@ -19,8 +19,8 @@ final class AuthorizationFixture {
     static final String CALLBACK = "https://app.example.org/callback";
     private final UUID id = UUID.randomUUID();
     final String client;
-    final String scope = "fixture." + id;
-    private final String role = "R_" + id.toString().replace("-", "").toUpperCase(Locale.ROOT);
+    final String scope;
+    final String role = "R_" + id.toString().replace("-", "").toUpperCase(Locale.ROOT);
     private final ClientPublisher operator;
     private final NamedParameterJdbcTemplate owner;
     private final ClientCategory category;
@@ -34,18 +34,29 @@ final class AuthorizationFixture {
     }
 
     AuthorizationFixture(JdbcTemplate audit, long user, ClientCategory category, String secret, String clientId) throws IOException {
+        this(audit, user, category, secret, clientId, false);
+    }
+
+    AuthorizationFixture(JdbcTemplate audit, long user, ClientCategory category, String secret, String clientId,
+                         boolean support) throws IOException {
+        scope = support ? "dezhban.accounts.read" : "fixture." + id;
         client = clientId == null ? "app-" + id : clientId;
         this.category = category;
         operator = new ClientPublisher(audit.getDataSource(), Clock.systemUTC());
         owner = new NamedParameterJdbcTemplate(audit);
-        var params = Map.of("scope", scope, "roleCode", role, "permission", "P_" + role,
+        var params = Map.of("scope", scope, "roleCode", role, "permission", support ? "MOBILE_ACCOUNT_READ" : "P_" + role,
                 "actor", "test-operator", "userId", user, "userType", category == ClientCategory.SOKAN ? "SOKAN_USER" : "MOBILE_USER");
-        for (String file : List.of("permission", "scope", "link-scope", "role", "link-role")) {
+        if (support) {
+            for (String file : List.of("refresh/permission", "admin/scope", "refresh/link-scope"))
+                owner.update(sql("oracle/" + file), params);
+        }
+        for (String file : support ? List.of("role", "link-role")
+                : List.of("permission", "scope", "link-scope", "role", "link-role")) {
             owner.update(sql("oracle/access/" + file), params);
         }
         assertThat(owner.update(sql("access/operations/grant-role"), params)).isOne();
         if (secret == null) publish(0);
-        else confidential(secret);
+        else confidential(secret, support ? "urn:dezhban:admin" : "urn:test:api");
     }
 
     private static String sql(String path) throws IOException {
@@ -90,9 +101,9 @@ final class AuthorizationFixture {
                 com.khesam.clients.security.RenewalPilot.LIMITS);
     }
 
-    private void confidential(String secret) {
+    private void confidential(String secret, String audience) {
         var hash = "{bcrypt}" + new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12).encode(secret);
-        operator.publish(new ClientPublisher.Publication(id, 0, client, "Lab", category, "urn:test:api",
+        operator.publish(new ClientPublisher.Publication(id, 0, client, "Lab", category, audience,
                 "client_secret_basic", hash, java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).plusDays(1),
                 false, 90, 300, "self-contained", Set.of(CALLBACK), Set.of(scope)));
     }

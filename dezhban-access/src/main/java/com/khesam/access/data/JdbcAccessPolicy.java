@@ -23,7 +23,11 @@ class JdbcAccessPolicy implements AccessPolicy {
 
     JdbcAccessPolicy(NamedParameterJdbcTemplate jdbc) throws IOException {
         this.jdbc = jdbc;
-        this.query = new ClassPathResource("access/effective-access.sql").getContentAsString(StandardCharsets.UTF_8);
+        this.query = sql("effective-access") + sql("list-access");
+    }
+
+    static String sql(String name) throws IOException {
+        return new ClassPathResource("access/" + name + ".sql").getContentAsString(StandardCharsets.UTF_8);
     }
 
     @Override

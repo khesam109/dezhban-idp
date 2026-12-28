@@ -1,9 +1,10 @@
 # Dezhban
 
-Dezhban is a Java authorization server reference built one phase at a time. **Phase 16C adds proof-bound Android access and renewal alongside the Phase 16B Sokan pilot. Both are off by default.** The independent banking API checks every token online. No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
+Dezhban is a Java authorization server reference built one phase at a time. **Phase 17A lets an authorized Sokan operator check one mobile account by subject UUID.** This read-only API, Android proof-bound access and both renewal pilots are off by default. The independent banking API checks every token online. No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
 
 ## Start here
 
+- [Phase 17A walkthrough](docs/phases/17a-walkthrough.md) · [Database review](docs/phases/17a-sokan-administration.md) · [Audited Sokan lookup over HTTPS](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleAdminIT.java)
 - [Phase 16C walkthrough and debugger guide](docs/phases/16c-walkthrough.md) · [Approved database review](docs/phases/16c-android-dpop.md) · [Android HTTPS journey](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleDpopIT.java)
 - [Phase 16B walkthrough and debugger guide](docs/phases/16b-walkthrough.md) · [Approved database review](docs/phases/16b-refresh-http.md) · [Sokan HTTPS journey](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRenewalIT.java)
 - [Phase 16A walkthrough and debugger guide](docs/phases/16a-walkthrough.md) · [Approved refresh design](docs/phases/16a-refresh-tokens.md) · [Oracle rotation tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRefreshIT.java)
@@ -44,6 +45,18 @@ mvn clean verify
 ```
 
 The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and the H2 test profile disables schema validation. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
+
+## Phase 17A · One Sokan support lookup
+
+An operator with `MOBILE_ACCOUNT_READ` can check any mobile account whose subject UUID they know. The response contains only the subject, enabled flag and assigned roles with their status. No role is granted automatically. **Leave `dezhban.admin.client-id` unset to keep the route closed.**
+
+The dedicated confidential Sokan client can reuse a valid hardware login without a second prompt or consent screen. The panel backend sends a short-lived access token to `POST /admin/accounts/lookup`. Dezhban checks current trust and permissions and commits an audit record before returning data. The [walkthrough](docs/phases/17a-walkthrough.md) explains the limits of this relaxed policy, the [four migration changesets](dezhban-access/src/main/resources/db/changelog/access/017a-account-read/changelog.xml) and offline provisioning.
+
+Run this exercise with the [isolated Oracle test settings](#3-run-the-oracle-integration-test). It provisions disposable data and needs no physical token or Sokan installation.
+
+```sh
+mvn -pl dezhban-server -am test -Dtest=SupportIntrospectorTest,SupportControllerTest,OracleAdminIT -Dsurefire.failIfNoSpecifiedTests=false
+```
 
 ## Phase 16C · Follow an Android proof from the phone to the banking API
 
@@ -332,7 +345,9 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [16A · refresh families](docs/phases/16a-walkthrough.md) | Refresh token persistence, rotation and family revocation |
 | [16B · HTTP refresh](docs/phases/16b-walkthrough.md) | Sokan hardware login, explicit renewal consent, rotation and family revocation |
 | [16C · Android DPoP](docs/phases/16c-walkthrough.md) | Proof-bound API access, native renewal and shared replay protection |
-| 17–19 | Administration, operational hardening and OpenID Connect |
+| [17A · support lookup](docs/phases/17a-walkthrough.md) | Local token introspection, Sokan session reuse and durable read audit |
+| 17B–17D | Proposed account controls, role delegation and client administration |
+| 18–19 | Operational hardening and OpenID Connect |
 
 The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method.
 
