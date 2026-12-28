@@ -3,6 +3,7 @@ package com.khesam.server.config;
 import com.khesam.access.api.AccessPolicy;
 import com.khesam.authentication.api.*;
 import com.khesam.clients.api.*;
+import com.khesam.clients.security.AndroidPilot;
 import com.khesam.grants.api.TokenLifecycle;
 import com.khesam.grants.api.RefreshStore;
 import com.khesam.identity.api.Accounts;
@@ -35,6 +36,16 @@ import java.util.Map;
 @Profile("token-lifecycle & authorization-code & !authorization-lab & !migrate & !hardware-provision")
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class LifecycleConfiguration {
+    @Bean
+    @Profile("native-oauth")
+    @ConditionalOnProperty(name = "dezhban.android.client-id")
+    AndroidPilot androidPilot(@Value("${dezhban.android.client-id}") String id,
+                              @Value("${dezhban.android.revision}") long revision,
+                              @Value("${dezhban.android.api-id}") String api,
+                              @Value("${dezhban.android.issuing:false}") boolean issuing) {
+        return new AndroidPilot(id, revision, api, issuing);
+    }
+
     @Bean AccessTokenVerifier accessTokenVerifier(AuthorizationServerSettings settings, Clock clock,
             IssuingConfiguration.SigningMaterial material, TokenLifecycle tokens) {
         return new AccessTokenVerifier(settings.getIssuer(), clock, material.verificationKeys(), tokens);
@@ -50,13 +61,14 @@ class LifecycleConfiguration {
 
     @Bean @Order(7)
     SecurityFilterChain introspection(HttpSecurity http, AuthorizationServerSettings settings, Clock clock,
-            Introspectors callers, TokenActivity activity,
+            Introspectors callers, TokenActivity activity, ObjectProvider<AndroidPilot> pilot,
+            com.khesam.grants.api.DpopStore proofs,
             @Value("${dezhban.lifecycle.source-per-minute:6000}") int sourceLimit,
             @Value("${dezhban.lifecycle.caller-per-minute:6000}") int callerLimit) throws Exception {
         var path = settings.getTokenIntrospectionEndpoint();
         var admission = new LifecycleAdmissionFilter(AuthorizationRequestPolicy.issuer(settings.getIssuer()), path,
                 clock, sourceLimit, callerLimit);
-        var provider = new IntrospectionProvider(activity, callers, settings.getIssuer());
+        var provider = new IntrospectionProvider(activity, callers, settings.getIssuer(), pilot.getIfAvailable(), proofs);
         return endpoint(http, path, admission)
                 .oauth2AuthorizationServer(server -> server.authorizationServerSettings(settings)
                         .clientAuthentication(c -> c.authenticationConverters(list -> {
@@ -77,10 +89,11 @@ class LifecycleConfiguration {
     @ConditionalOnProperty(name = "dezhban.lifecycle.client-revocation", havingValue = "true")
     SecurityFilterChain clientRevocation(HttpSecurity http, AuthorizationServerSettings settings, Clock clock,
             RegisteredClientRepository clients, OAuth2AuthorizationService grants, AccessTokenVerifier verifier,
-            TokenLifecycle tokens, RefreshStore refresh, @Value("${dezhban.lifecycle.revocations-per-minute:60}") int limit) throws Exception {
+            TokenLifecycle tokens, RefreshStore refresh, ObjectProvider<AndroidExchange> mobile,
+            @Value("${dezhban.lifecycle.revocations-per-minute:60}") int limit) throws Exception {
         var path = settings.getTokenRevocationEndpoint();
         var admission = new LifecycleAdmissionFilter(AuthorizationRequestPolicy.issuer(settings.getIssuer()), path,
-                clock, limit, limit);
+                clock, limit, limit, mobile.getIfAvailable());
         var basic = new ClientSecretAuthenticationProvider(clients, grants);
         basic.setPasswordEncoder(new DelegatingPasswordEncoder("bcrypt", Map.of("bcrypt", new BCryptPasswordEncoder(12))));
         return endpoint(http, path, admission)

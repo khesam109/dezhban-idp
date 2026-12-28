@@ -56,7 +56,19 @@ class RegistrationTest {
         assertThat(panel(FIRST_PARTY_MOBILE, false, null).policy().nativeEnabled()).isFalse();
     }
 
-    @Test void onlyConfidentialSokanCanPublishTheRefreshProfile() {
+    @Test void androidRequiresTheExactThreeGrantsAndPilotWindow() {
+        for (var category : ClientCategory.values()) {
+            for (var policy : java.util.List.of(new RefreshPolicy(900, 3600), new RefreshPolicy(600, 3600))) {
+                var row = new Registration(UUID.randomUUID(), "mobile", "Lab", NOW, null, 2, "ACTIVE", category,
+                        "DELEGATED", "urn:api", "none", null, null, false, 90, 300, "self-contained",
+                        Set.of("authorization_code", "refresh_token", com.khesam.clients.api.ClientPolicy.NATIVE_GRANT),
+                        Set.of(CALLBACK), Set.of("read"), java.util.Map.of(), policy);
+                assertThat(row.usableAt(NOW)).isEqualTo(category == FIRST_PARTY_MOBILE && policy.idleSeconds() == 900);
+            }
+        }
+    }
+
+    @Test void onlyConfidentialSokanCanPublishTheTwoGrantRefreshProfile() {
         for (var category : ClientCategory.values()) {
             for (boolean confidential : new boolean[]{true, false}) {
                 var policy = new RefreshPolicy(900, 3600);

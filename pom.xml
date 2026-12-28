@@ -21,6 +21,7 @@
     </properties>
 
     <modules>
+        <module>dezhban-dpop</module>
         <module>dezhban-identity</module>
         <module>dezhban-authentication</module>
         <module>dezhban-access</module>

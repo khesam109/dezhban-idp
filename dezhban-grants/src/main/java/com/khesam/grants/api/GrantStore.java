@@ -19,11 +19,19 @@ public interface GrantStore {
         @Override public String toString() { return "Grant[redacted]"; }
     }
 
-    record Stored(Grant grant, boolean consumed) {}
+    record Binding(String jkt, String evidence, String profile, String policy) {
+        @Override public String toString() { return "Binding[redacted]"; }
+    }
+    record Stored(Grant grant, boolean consumed, Binding binding) {
+        public Stored(Grant grant, boolean consumed) { this(grant, consumed, null); }
+    }
     record Access(UUID jti, String keyId, Instant issued, Instant expires) {}
 
     void issue(Grant grant, String code);
     Optional<Stored> find(String code);
+    record Possession(String jkt, Instant issued) {}
     boolean redeem(UUID grant, String code, Access candidate);
     void replay(UUID grant, String code);
+    boolean redeem(UUID grant, String code, Access candidate, Possession proof);
+    void replay(UUID grant, String code, Possession proof);
 }

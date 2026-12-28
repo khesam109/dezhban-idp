@@ -12,6 +12,13 @@ public interface InstallationVerifier {
     record Policy(String profile, String version) {}
     Policy current(UUID registration);
     UUID attest(UUID registration, Policy policy, byte[] challenge, PublicKey installationKey, byte[] evidence);
+    // A valid chain for another handset is insufficient. Production must establish co-residence
+    // with this installation and (on return) the enrolled credential, including key separation.
+    default boolean attestProof(UUID registration, Policy policy, UUID tag, PublicKey installation,
+                                String handle, byte[] challenge, PublicKey proofKey, byte[] evidence) {
+        return false;
+    }
+
     boolean associates(UUID registration, Policy policy, UUID tag, String installationSpki,
                        String credentialHandle, String enrollmentSpki);
 }

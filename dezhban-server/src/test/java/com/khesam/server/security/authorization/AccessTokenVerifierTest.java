@@ -21,6 +21,7 @@ class AccessTokenVerifierTest {
     private static KeyPair previous, current;
     private int reads;
     private boolean unavailable;
+    private GrantStore.Binding binding;
 
     @BeforeAll static void keys() throws Exception {
         var generator = KeyPairGenerator.getInstance("RSA");
@@ -37,7 +38,7 @@ class AccessTokenVerifierTest {
             var proof = new GrantStore.Proof(SUBJECT, 1, 2, "PASSWORD", UUID.randomUUID(), UUID.randomUUID(), NOW, false);
             var token = new GrantStore.Access(JTI, "previous", NOW, NOW.plusSeconds(300));
             return Optional.of(new Issued(UUID.randomUUID(), UUID.randomUUID(), "mobile", 1,
-                    "api", Set.of("read", "write"), proof, null, "https://client.example", token, true, true));
+                    "api", Set.of("read", "write"), proof, null, "https://client.example", token, true, true, binding));
         }
 
         public void revoke(Issued issued, UUID caller, long revision) { throw new AssertionError(); }
@@ -59,6 +60,18 @@ class AccessTokenVerifierTest {
                 .type(new JOSEObjectType("at+jwt")).build(), claims.build());
         jwt.sign(new RSASSASigner(pair.getPrivate()));
         return jwt.serialize();
+    }
+
+    @Test void confirmationMustMatchTheStoredGrantInBothDirections() throws Exception {
+        var verifier = verifier(NOW);
+        var key = "a".repeat(43);
+        var bound = signed("previous", previous, claims().claim("cnf", Map.of("jkt", key)));
+        assertThat(verifier.find(bound,"api")).isEmpty();
+        binding = new GrantStore.Binding(key, "b".repeat(43), "lab", "v2");
+        assertThat(verifier.find(bound,"api")).isPresent();
+        assertThat(verifier.find(signed("previous", previous, claims()),"api")).isEmpty();
+        assertThat(verifier.find(signed("previous", previous, claims().claim("cnf", Map.of("jkt", "other"))),"api"))
+                .isEmpty();
     }
 
     @Test void authenticateBeforeReadingAnyGrant() throws Exception {

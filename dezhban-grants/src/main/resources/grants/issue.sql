@@ -1,5 +1,6 @@
 INSERT INTO DEZHBAN.OAUTH_GRANT
     (ID, CREATED_AT, CLIENT_REGISTRATION_ID, CLIENT_VERSION, ACCESS_MODE, SUBJECT,
-     LOGIN_ATTEMPT_ID, AUTHENTICATED_AT, LOGIN_MODE, RESOURCE_AUDIENCE, CONSENT_DECISION_ID)
+     LOGIN_ATTEMPT_ID, AUTHENTICATED_AT, LOGIN_MODE, RESOURCE_AUDIENCE, CONSENT_DECISION_ID,
+     DPOP_JKT, DPOP_EVIDENCE_DIGEST, DPOP_PROFILE_ID, DPOP_POLICY_VERSION)
 VALUES (:id, :issued, :registration, :revision, 'DELEGATED', :subject,
-        :attempt, :authenticated, :mode, :audience, :decision)
+        :attempt, :authenticated, :mode, :audience, :decision, :jkt, :attestation, :profile, :policy)

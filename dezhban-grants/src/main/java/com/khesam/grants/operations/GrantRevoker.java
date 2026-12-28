@@ -54,6 +54,7 @@ public final class GrantRevoker {
             }
             // The browser code lock also prevents a first issuance between lookup and audit.
             if (!jdbc.queryForList(lockFamily, p, String.class).isEmpty()) {
+                if (applied(p)) return Result.ALREADY_APPLIED;
                 if (jdbc.update(close, p) != 1) return Result.NO_CHANGE;
                 return record(p, "FAMILY");
             }

@@ -7,6 +7,7 @@ import com.khesam.authentication.security.devicebound.DeviceProfile;
 import com.khesam.clients.api.*;
 import com.khesam.clients.security.DezhbanRegisteredClients;
 import com.khesam.grants.api.*;
+import com.khesam.dpop.ProofVerifier;
 import com.khesam.grants.api.NativeFlowStore.*;
 import com.khesam.server.security.browser.AuthorizationFlow;
 import org.springframework.security.oauth2.core.*;
@@ -67,6 +68,11 @@ public final class NativeFlowService {
         var p = registry.active(request.client()).orElseThrow(IllegalArgumentException::new);
         check(!p.consentRequired() && p.nativeEnabled() && p.category() == ClientCategory.FIRST_PARTY_MOBILE
                 && p.scopes().containsAll(request.scopes()));
+        if (p.refresh() != null) {
+            var client = registered(p);
+            check(CodeIssuer.android(client) && Boolean.TRUE.equals(
+                    client.getClientSettings().getSetting(DezhbanRegisteredClients.RENEWING)));
+        }
         if (request.callback() != null) {
             check(p.redirects().contains(request.callback()) && CodeIssuer.supported(registered(p), request.callback()));
         }
@@ -99,14 +105,15 @@ public final class NativeFlowService {
         var digest = request.commitment(issuer, id, nonce, p);
         var expiry = start.plusSeconds(request.purpose() == ENROLL ? 600 : 120);
         store.create(new Flow(id, start, expiry, request.purpose(), p.id(), p.version(), nonce, digest,
-                selected.profile(), selected.version(), null, null, null, false, null));
+                selected.profile(), selected.version(), null, null, null, false, null, null));
         return new Prepared(id, issuer, p.id(), p.version(), p.audience(), nonce, selected.profile(),
                 selected.version(), expiry, digest);
     }
 
     private ClientPolicy current(Flow f, NativeRequest request) {
         var p = client(request);
-        check(f.purpose() == request.purpose() && f.registration().equals(p.id()) && f.revision() == p.version()
+        check((f.tag() == null || (p.refresh() != null) == (f.dpop() != null))
+                && f.purpose() == request.purpose() && f.registration().equals(p.id()) && f.revision() == p.version()
                 && p.acceptsEvidenceAt(f.created()) && clock.instant().isBefore(f.expires())
                 && policy(p.id()).equals(new InstallationVerifier.Policy(f.profile(), f.policy()))
                 && f.digest().equals(request.commitment(issuer, f.id(), f.nonce(), p)));
@@ -120,19 +127,40 @@ public final class NativeFlowService {
     }
 
     static byte[] intent(Flow f, String stage, String value) {
+        if (f.dpop() != null) return fields("native-v3", stage, f.id(), f.nonce(), f.digest(), f.profile(),
+                f.policy(), f.expires(), value, f.dpop().jkt(), f.dpop().evidence());
         return fields("native-v2", stage, f.id(), f.nonce(), f.digest(), f.profile(), f.policy(), f.expires(), value);
     }
 
-    public void attest(UUID id, NativeRequest request, String spki, String evidence, String signature) {
+    public void attest(UUID id, NativeRequest request, String spki, String evidence, String signature,
+                       String proofSpki, String proofEvidence) {
         var f = load(id, request);
         check(f.tag() == null && clock.instant().isBefore(f.created().plusSeconds(60)));
         var key = key(decode(spki, 91));
         var bytes = decode(evidence, 65536);
-        verify(key, intent(f, "possession", spki), signature);
+        check((current(f, request).refresh() != null) == (proofSpki != null));
+        GrantStore.Binding binding = null;
+        var proofKey = proofSpki == null ? null : key(decode(proofSpki, 91));
+        var attestation = proofSpki == null ? null : decode(proofEvidence, 65536);
+        if (proofKey == null) {
+            verify(key, intent(f, "possession", spki), signature);
+        } else {
+            check(!key.equals(proofKey));
+            var jkt = ProofVerifier.thumbprint(proofKey);
+            binding = new GrantStore.Binding(jkt, encode(digest(attestation)), f.profile(), f.policy());
+            verify(key, fields("possession-v3", intent(f, "possession", spki), digest(bytes),
+                    proofSpki, jkt, binding.evidence()), signature);
+        }
         var tag = verifier.attest(f.registration(), policy(f.registration()), intent(f, "attest", ""), key, bytes);
         check(tag != null);
         current(f, request);
-        store.verify(f, tag, spki, encode(digest(bytes)));
+        if (binding != null) {
+            check(verifier.attestProof(f.registration(), policy(f.registration()), tag, key, request.handle(),
+                    intent(f, "attest-dpop", spki), proofKey, attestation));
+            current(f, request);
+        }
+        check(store.verify(f, tag, spki, encode(digest(bytes)), binding,
+                proofKey == null ? null : digest(proofKey.getEncoded())));
     }
 
     Flow browser(AuthorizationFlow flow) {
@@ -149,6 +177,11 @@ public final class NativeFlowService {
         store.link(f, grant, code);
     }
 
+    public static String handoffDigest(Flow f) {
+        return f.dpop() == null ? f.digest()
+                : encode(fields("handoff-v3", f.digest(), f.dpop().jkt(), f.dpop().evidence()));
+    }
+
     private Handoff handoff(Flow f, NativeRequest request, byte[] source, String codeDigest) {
         check(f.tag() != null && source != null);
         PasswordPrincipal password = null;
@@ -159,7 +192,9 @@ public final class NativeFlowService {
                     proof.authenticatedAt(), proof.attempt(), proof.correlation());
         }
         return new Handoff(issuer, f.id(), f.registration(), f.revision(), new LoginContext(f.id(), request.client(), source),
-                f.expires(), f.tag(), f.spki(), f.profile(), password, f.digest(), f.policy());
+                f.expires(), f.tag(), f.spki(), f.profile(), password,
+                handoffDigest(f),
+                f.policy());
     }
 
     public Challenge challenge(UUID id, NativeRequest request, byte[] source, String codeDigest, String signature) {
@@ -179,6 +214,8 @@ public final class NativeFlowService {
         var f = load(id, request);
         check(f.purpose() == ENROLL && response.challenge().equals(f.challenge()));
         var h = handoff(f, request, source, codeDigest);
+        if (f.dpop() != null)
+            check(!f.dpop().jkt().equals(ProofVerifier.thumbprint(key(decode(enrollment.publicKey(), 91)))));
         check(verifier.associates(f.registration(), policy(f.registration()), f.tag(), f.spki(), null, enrollment.publicKey()));
         return devices.confirm(h, response, enrollment);
     }
@@ -210,7 +247,30 @@ public final class NativeFlowService {
         return new Authorized(caller, d, permitted(caller, d));
     }
 
-    void commit(Authorized grant, UUID id, GrantStore.Access token) {
+    boolean currentPolicy(UUID registration, GrantStore.Binding binding) {
+        return available() && new InstallationVerifier.Policy(binding.profile(), binding.policy())
+                .equals(verifier.current(registration)) && profiles.stream().anyMatch(p -> p.platform() == Platform.ANDROID
+                && p.id().equals(binding.profile()) && p.version().equals(binding.policy()));
+    }
+
+    boolean trusted(DpopStore.Mobile grant) {
+        var b = grant.binding();
+        return devices.trusted(grant.proof().authenticator(), grant.owner().registration(), b.profile(), b.policy());
+    }
+
+    boolean permitted(DpopStore.Mobile grant) {
+        var owner = grant.owner();
+        var p = grant.proof();
+        var client = clients.findById(owner.registration().toString());
+        if (client == null || !CodeIssuer.android(client) || !currentPolicy(owner.registration(), grant.binding()))
+            return false;
+        return registry.active(client.getClientId()).filter(row -> row.version() == owner.revision()
+                && row.id().equals(owner.registration()) && row.audience().equals(grant.audience())
+                && row.acceptsEvidenceAt(p.authenticatedAt()) && row.permitsNative(grant.scopes(),
+                    access.evaluate(p.user(), p.subject(), p.authenticatedAt()))).isPresent();
+    }
+
+    void commit(Authorized grant, UUID id, GrantStore.Access token, RefreshStore.Successor next, Instant proofTime) {
         var d = grant.decision();
         var caller = grant.caller();
         var f = caller.flow();
@@ -223,7 +283,7 @@ public final class NativeFlowService {
             var proof = new GrantStore.Proof(d.subject(), d.userId(), d.authenticator(), "DEVICE_BOUND",
                     d.attempt(), f.id(), d.authenticatedAt(), false);
             store.issue(f, new Issuance(id, proof, d.keyVersion(), d.binding(), grant.audience(),
-                    caller.request().scopes(), token));
+                    caller.request().scopes(), token, next, proofTime));
         });
     }
 }

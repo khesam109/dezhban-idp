@@ -19,8 +19,15 @@ public final class LifecycleAdmissionFilter extends OncePerRequestFilter {
     private final BrowserThrottle throttle;
     private final int sourceLimit;
     private final int callerLimit;
+    private final AndroidExchange android;
 
     public LifecycleAdmissionFilter(URI issuer, String path, Clock clock, int sourceLimit, int callerLimit) {
+        this(issuer, path, clock, sourceLimit, callerLimit, null);
+    }
+
+    public LifecycleAdmissionFilter(URI issuer, String path, Clock clock, int sourceLimit, int callerLimit,
+                                    AndroidExchange android) {
+        this.android = android;
         this.issuer = issuer;
         this.path = path;
         this.throttle = new BrowserThrottle(clock);
@@ -49,7 +56,27 @@ public final class LifecycleAdmissionFilter extends OncePerRequestFilter {
             return;
         }
         var headers = Collections.list(request.getHeaders("Authorization"));
-        if (headers.size() != 1 || !headers.getFirst().matches("(?i)Basic [A-Za-z0-9+/]{1,512}={0,2}")) {
+        if (headers.isEmpty() && android != null) {
+            try {
+                if (!supported(request) || !android.named(request)
+                        || !request.getParameter("token").matches("[A-Za-z0-9_-]{43}")) {
+                    error(response, 400, "invalid_request");
+                    return;
+                }
+                var proof = android.verify(request, issuer + path, true);
+                android.withdraw(request.getParameter("token"), proof);
+                response.setStatus(200);
+            } catch (com.khesam.dpop.ProofVerifier.NonceRequired expired) {
+                response.setHeader("DPoP-Nonce", android.challenge());
+                error(response, 400, "use_dpop_nonce");
+            } catch (IllegalArgumentException | OAuth2AuthenticationException malformed) {
+                error(response, 400, "invalid_dpop_proof");
+            } catch (RuntimeException unavailable) {
+                error(response, 503, "temporarily_unavailable");
+            }
+            return;
+        }
+        if (request.getHeader("DPoP") != null || headers.size() != 1 || !headers.getFirst().matches("(?i)Basic [A-Za-z0-9+/]{1,512}={0,2}")) {
             unauthorized(response);
             return;
         }
@@ -77,7 +104,14 @@ public final class LifecycleAdmissionFilter extends OncePerRequestFilter {
                 || !"application/x-www-form-urlencoded".equalsIgnoreCase(request.getContentType().split(";",2)[0].trim())
                 || request.getContentLengthLong() < 1 || request.getContentLengthLong() > 16384) return false;
         var form = request.getParameterMap();
-        if (!form.containsKey("token") || !Set.of("token", "token_type_hint").containsAll(form.keySet())) return false;
+        var allowed = new HashSet<>(Set.of("token", "token_type_hint"));
+        if (android != null && request.getHeader("Authorization") == null) allowed.add("client_id");
+        if (path.equals("/oauth2/introspect") && form.containsKey("dpop_jkt")) {
+            var tuple = Set.of("dpop_jkt", "dpop_jti_digest", "dpop_iat");
+            if (!form.keySet().containsAll(tuple)) return false;
+            allowed.addAll(tuple);
+        }
+        if (!form.containsKey("token") || !allowed.containsAll(form.keySet())) return false;
         for (var values : form.values()) {
             if (values.length != 1 || values[0].isBlank() || values[0].length() > 12288
                     || !values[0].chars().allMatch(c -> c >= 33 && c <= 126)) return false;

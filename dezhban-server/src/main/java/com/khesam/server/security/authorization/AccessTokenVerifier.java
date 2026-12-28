@@ -25,9 +25,10 @@ public final class AccessTokenVerifier {
         this.tokens = tokens;
     }
 
-    private record Verified(GrantStore.Access token, String subject, String client, String audience, String scope) {
+    private record Verified(GrantStore.Access token, String subject, String client, String audience, String scope, String jkt) {
         boolean matches(TokenLifecycle.Issued stored) {
-            return token.equals(stored.token()) && stored.proof().subject().toString().equals(subject)
+            return Objects.equals(jkt, stored.binding() == null ? null : stored.binding().jkt())
+                    && token.equals(stored.token()) && stored.proof().subject().toString().equals(subject)
                     && stored.client().equals(client) && stored.audience().equals(audience)
                     && String.join(" ", new TreeSet<>(stored.scopes())).equals(scope);
         }
@@ -71,8 +72,14 @@ public final class AccessTokenVerifier {
             var jti = UUID.fromString(claims.getJWTID());
             if (!jti.toString().equals(claims.getJWTID()) || now.isBefore(issued) || !now.isBefore(expires)
                     || expires.isAfter(issued.plusSeconds(300))) return null;
+            String jkt = null;
+            if (claims.getClaims().containsKey("cnf")) {
+                var cnf = claims.getJSONObjectClaim("cnf");
+                if (cnf == null || cnf.size() != 1 || !(cnf.get("jkt") instanceof String key)) return null;
+                jkt = key;
+            }
             return new Verified(new GrantStore.Access(jti, kid, issued, expires), claims.getSubject(),
-                    claims.getStringClaim("client_id"), claims.getAudience().getFirst(), claims.getStringClaim("scope"));
+                    claims.getStringClaim("client_id"), claims.getAudience().getFirst(), claims.getStringClaim("scope"), jkt);
         } catch (ParseException | IllegalArgumentException | DateTimeException malformed) {
             return null;
         } catch (JOSEException unavailable) {

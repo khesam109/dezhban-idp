@@ -28,4 +28,5 @@
     <include file="db/changelog/grants/013-lifecycle/changelog.xml"/>
     <include file="db/changelog/grants/015-consent/changelog.xml"/>
     <include file="db/changelog/grants/016a-refresh/changelog.xml"/>
+    <include file="db/changelog/grants/016c-dpop/changelog.xml"/>
 </databaseChangeLog>

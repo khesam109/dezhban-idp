@@ -4,6 +4,7 @@ import com.khesam.authentication.api.DeviceBound;
 import com.khesam.clients.api.ClientRegistry;
 import com.khesam.grants.api.NativeFlowStore;
 import com.khesam.server.security.authorization.InstallationVerifier;
+import com.khesam.server.security.authorization.NativeFlowService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -28,7 +29,7 @@ class DeviceClients implements DeviceBound.Clients {
         var trusted = verifier.getIfAvailable();
         if (trusted == null) return false;
         var f = store.find(flow.transaction()).orElse(null);
-        if (f == null || !f.reserved() || !f.digest().equals(flow.requestDigest())
+        if (f == null || !f.reserved() || !NativeFlowService.handoffDigest(f).equals(flow.requestDigest())
                 || !f.registration().equals(flow.registration()) || !f.tag().equals(flow.installationTag())
                 || !f.spki().equals(flow.installationSpki()) || f.revision() != flow.revision()
                 || !f.policy().equals(flow.policyVersion()) || !f.profile().equals(flow.profile())
@@ -41,7 +42,7 @@ class DeviceClients implements DeviceBound.Clients {
         var expected = new InstallationVerifier.Policy(f.profile(), f.policy());
         return expected.equals(trusted.current(f.registration())) && registry.active(flow.context().oauthClientId())
                 .filter(p -> p.nativeEnabled() && p.category() == FIRST_PARTY_MOBILE && p.id().equals(flow.registration())
-                        && p.version() == flow.revision() && p.acceptsEvidenceAt(evidenceTime))
+                        && (p.refresh() != null) == (f.dpop() != null) && p.version() == flow.revision() && p.acceptsEvidenceAt(evidenceTime))
                 .isPresent();
     }
 }

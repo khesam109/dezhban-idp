@@ -2,12 +2,13 @@
 
 ## Module ownership
 
-The authorization server has one deployable, one persistence unit and one local transaction manager to keep changes such as code consumption and token creation atomic. The [Phase 14 API lab](../phases/14-resource-server-lab.md) runs in a separate process and communicates with the server over HTTPS. It has no database or application module dependencies. The module graph below points from consumer to provider.
+The authorization server has one deployable, one persistence unit and one local transaction manager to keep changes such as code consumption and token creation atomic. The [Phase 14 API lab](../phases/14-resource-server-lab.md) runs in a separate process and communicates with the server over HTTPS. It has no database or feature module dependencies. Since [Phase 16C](../phases/16c-walkthrough.md) both processes use the same [proof verification library](../../dezhban-dpop). Each owns its nonce state. Only the issuer reserves replay IDs in Oracle. The module graph below points from consumer to provider.
 
 ```text
-server  →  identity, authentication, access, clients, grants
-authentication  →  identity.api
-clients         →  access.api
+server               →  identity, authentication, access, clients, grants, dpop
+resource-server-lab  →  dpop
+authentication       →  identity.api
+clients              →  access.api
 ```
 
 Feature APIs carry immutable facts and use cases. Keep repositories and JPA entities internal. Use scalar IDs for cross-feature references and foreign keys in Oracle. This trades implicit lazy navigation for explicit lookups. The runtime account is shared, so the module graph is an engineering boundary. Database security separates migration privileges from runtime privileges.

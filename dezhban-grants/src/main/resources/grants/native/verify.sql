@@ -1,5 +1,11 @@
 UPDATE DEZHBAN.NATIVE_OAUTH_FLOW
 SET VERIFIED_AT = CAST(SYSTIMESTAMP AS TIMESTAMP(6) WITH TIME ZONE),
-    INSTALLATION_TAG = :tag, INSTALLATION_SPKI = :spki, EVIDENCE_DIGEST = :evidence
+    INSTALLATION_TAG = :tag, INSTALLATION_SPKI = :spki, EVIDENCE_DIGEST = :evidence,
+    DPOP_JKT = :jkt, DPOP_EVIDENCE_DIGEST = :attestation
 WHERE ID = :flow AND VERIFIED_AT IS NULL AND SYSTIMESTAMP < CREATED_AT + INTERVAL '1' MINUTE
     AND SYSTIMESTAMP < EXPIRES_AT
+    -- A device login key cannot double as the background signing key, even under a permissive adapter.
+    AND (:jkt IS NULL OR (:fingerprint IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM DEZHBAN.DEVICE_BOUND_CREDENTIAL D
+        WHERE D.KEY_FINGERPRINT = :fingerprint
+    )))

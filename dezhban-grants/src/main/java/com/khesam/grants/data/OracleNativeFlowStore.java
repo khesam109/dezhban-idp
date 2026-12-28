@@ -16,10 +16,12 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 @Repository
 public class OracleNativeFlowStore implements NativeFlowStore {
     private final NamedParameterJdbcTemplate jdbc;
-    private final GrantStore grants;
+    private final OracleGrantStore grants;
+    private final OracleDpopStore dpop;
     private final Map<String, String> statements = new HashMap<>();
 
-    public OracleNativeFlowStore(NamedParameterJdbcTemplate jdbc, GrantStore grants) throws IOException {
+    public OracleNativeFlowStore(NamedParameterJdbcTemplate jdbc, OracleGrantStore grants, OracleDpopStore dpop) throws IOException {
+        this.dpop = dpop;
         this.jdbc = jdbc;
         this.grants = grants;
         for (String name : List.of("create","read","lock","client","verify","link","password","reserve","attach",
@@ -71,7 +73,9 @@ public class OracleNativeFlowStore implements NativeFlowStore {
                         uuid(rs,"CLIENT_REGISTRATION_ID"), rs.getLong("CLIENT_VERSION"), encoded(rs,"NONCE"),
                         encoded(rs,"REQUEST_DIGEST"), rs.getString("PROFILE_ID"), rs.getString("POLICY_VERSION"),
                         uuid(rs,"INSTALLATION_TAG"), encoded(rs,"INSTALLATION_SPKI"), uuid(rs,"BROWSER_GRANT_ID"),
-                        rs.getObject("RESERVED_AT") != null, uuid(rs,"CHALLENGE_ID"))).stream().findFirst();
+                        rs.getObject("RESERVED_AT") != null, uuid(rs,"CHALLENGE_ID"),
+                        rs.getBytes("DPOP_JKT") == null ? null : new GrantStore.Binding(encoded(rs,"DPOP_JKT"),
+                                encoded(rs,"DPOP_EVIDENCE_DIGEST"), rs.getString("PROFILE_ID"), rs.getString("POLICY_VERSION")))).stream().findFirst();
     }
 
     // Sample database time in a separate statement after any wait for a competing transaction.
@@ -80,14 +84,21 @@ public class OracleNativeFlowStore implements NativeFlowStore {
         write(name, p);
     }
 
-    @Override @Transactional public void verify(Flow f, UUID tag, String spki, String evidence) {
-        transition("verify", params(f).addValue("tag", tag.toString()).addValue("spki", bytes(spki))
-                .addValue("evidence", bytes(evidence)));
+    @Override @Transactional
+    public boolean verify(Flow f, UUID tag, String spki, String evidence, GrantStore.Binding binding, byte[] proofFingerprint) {
+        var p = params(f).addValue("tag", tag.toString()).addValue("spki", bytes(spki))
+                .addValue("fingerprint", proofFingerprint, Types.BINARY)
+                .addValue("evidence", bytes(evidence))
+                .addValue("jkt", binding == null ? null : bytes(binding.jkt()), Types.BINARY)
+                .addValue("attestation", binding == null ? null : bytes(binding.evidence()), Types.BINARY);
+        requireOne("lock", p);
+        // An ineligible key is a normal rejection. Let only storage failures cross the repository boundary.
+        return jdbc.update(statements.get("verify"), p) == 1;
     }
 
     @Override @Transactional public void link(Flow f, GrantStore.Grant grant, String code) {
         // The losing browser tab must roll back its code too.
-        grants.issue(grant, code);
+        grants.issue(grant, code, null, f.dpop());
         transition("link", params(f).addValue("id", grant.id().toString()));
     }
 
@@ -129,6 +140,7 @@ public class OracleNativeFlowStore implements NativeFlowStore {
         transition("issue", p);
         requireOne("evidence", p);
         for (var scope : grant.scopes()) write("scope", p.addValue("scope", scope));
-        write("token", p);
+        if (f.dpop() == null) write("token", p);
+        else dpop.open(p, f.dpop(), grant);
     }
 }

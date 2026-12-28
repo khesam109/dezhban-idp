@@ -44,7 +44,9 @@ public final class CodeLookup implements OAuth2AuthorizationService {
                 .additionalParameters(Map.of("code_challenge", g.challenge(), "code_challenge_method", "S256")).build();
         return OAuth2Authorization.withRegisteredClient(client).id(g.id().toString())
                 .principalName(g.proof().subject().toString()).authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-                .authorizedScopes(g.scopes()).attribute(OAuth2AuthorizationRequest.class.getName(), request)
+                .authorizedScopes(g.scopes())
+                .attributes(a -> { if (row.binding() != null) a.put(AndroidExchange.JKT, row.binding().jkt()); })
+                .attribute(OAuth2AuthorizationRequest.class.getName(), request)
                 .attribute(Principal.class.getName(), principal(g.proof())).attribute(AUDIENCE, g.audience())
                 .token(new OAuth2AuthorizationCode(code, g.issued(), g.expires()),
                         m -> m.put(OAuth2Authorization.Token.INVALIDATED_METADATA_NAME, row.consumed())).build();
