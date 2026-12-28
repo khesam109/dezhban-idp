@@ -4,6 +4,7 @@ Dezhban is a Java authorization server reference built one phase at a time. **Ph
 
 ## Start here
 
+- [Phase 17A database and security proposal](docs/phases/17a-sokan-administration.md) · Sokan mobile account lookup and audit. Awaiting approval.
 - [Phase 16C walkthrough and debugger guide](docs/phases/16c-walkthrough.md) · [Approved database review](docs/phases/16c-android-dpop.md) · [Android HTTPS journey](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleDpopIT.java)
 - [Phase 16B walkthrough and debugger guide](docs/phases/16b-walkthrough.md) · [Approved database review](docs/phases/16b-refresh-http.md) · [Sokan HTTPS journey](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRenewalIT.java)
 - [Phase 16A walkthrough and debugger guide](docs/phases/16a-walkthrough.md) · [Approved refresh design](docs/phases/16a-refresh-tokens.md) · [Oracle rotation tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRefreshIT.java)
@@ -332,7 +333,9 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [16A · refresh families](docs/phases/16a-walkthrough.md) | Refresh token persistence, rotation and family revocation |
 | [16B · HTTP refresh](docs/phases/16b-walkthrough.md) | Sokan hardware login, explicit renewal consent, rotation and family revocation |
 | [16C · Android DPoP](docs/phases/16c-walkthrough.md) | Proof-bound API access, native renewal and shared replay protection |
-| 17–19 | Administration, operational hardening and OpenID Connect |
+| [17A · administration review](docs/phases/17a-sokan-administration.md) | Proposed Sokan account lookup and durable read audit |
+| 17B–17D | Proposed account controls, role delegation and client administration |
+| 18–19 | Operational hardening and OpenID Connect |
 
 The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method.
 
