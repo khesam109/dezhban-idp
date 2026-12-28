@@ -4,6 +4,7 @@ Dezhban is a Java authorization server reference built one phase at a time. **Ph
 
 ## Start here
 
+- [Phase 16A database proposal](docs/phases/16a-refresh-tokens.md) · Refresh token families, rotation and replay handling. Awaiting design approval.
 - [Phase 15 walkthrough and debugger guide](docs/phases/15-walkthrough.md) · [Approved consent design](docs/phases/15-authorization-consent.md) · [Oracle concurrency test](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleConsentIT.java)
 - [Phase 14 walkthrough and debugger guide](docs/phases/14-walkthrough.md) · [Approved design](docs/phases/14-resource-server-lab.md) · [Standalone banking API](dezhban-resource-server-lab) · [Two-process HTTPS test](dezhban-server/src/test/java/com/khesam/server/security/browser/BankingJourney.java)
 - [Phase 13 walkthrough and tests](docs/phases/13-walkthrough.md) · [Approved design](docs/phases/13-grant-lifecycle.md) · [API credentials](dezhban-clients/src/main/resources/db/changelog/clients/013-introspectors) · [Revocation SQL and Liquibase](dezhban-grants/src/main/resources/db/changelog/grants/013-lifecycle)
@@ -290,7 +291,8 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [13 · online status](docs/phases/13-walkthrough.md) | Grant lifecycle, administrative revocation and token introspection |
 | [14 · resource server lab](docs/phases/14-walkthrough.md) | Online introspection from an independent API, scope checks and failure handling |
 | [15 · consent](docs/phases/15-walkthrough.md) | OAuth authorization consent, partial approval and withdrawal |
-| 16 | Refresh |
+| [16A · database review](docs/phases/16a-refresh-tokens.md) | Refresh token persistence, rotation and family revocation |
+| 16B–16C | Proposed confidential-client renewal and separate mobile proof review |
 | 17–19 | Administration, operational hardening and OpenID Connect |
 
 The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method.
