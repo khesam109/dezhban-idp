@@ -1,6 +1,7 @@
 package com.khesam.clients.domain;
 
 import com.khesam.clients.api.ClientCategory;
+import com.khesam.clients.api.ClientPolicy.RefreshPolicy;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -9,6 +10,7 @@ import java.util.UUID;
 
 import static com.khesam.clients.api.ClientCategory.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 class RegistrationTest {
     private static final Instant NOW = Instant.parse("2026-03-01T12:00:00Z");
@@ -20,7 +22,7 @@ class RegistrationTest {
                 "ACTIVE", category, "DELEGATED", "urn:test", verifier == null ? "none" : "client_secret_basic",
                 verifier, verifier == null ? null : NOW.plusSeconds(1), consent, 90, 300, "self-contained",
                 Set.of("authorization_code"), Set.of(CALLBACK), Set.of("read"),
-                java.util.Map.of("read", new com.khesam.clients.api.ClientPolicy.Scope(1, "Read balance")));
+                java.util.Map.of("read", new com.khesam.clients.api.ClientPolicy.Scope(1, "Read balance")), null);
     }
 
     @Test void rejectsAmbiguousAndUnsafeRedirectsBeforePublication() {
@@ -48,10 +50,27 @@ class RegistrationTest {
                     "DELEGATED", "urn:api", "none", null, null, false, 90, 300, "self-contained",
                     Set.of("authorization_code", com.khesam.clients.api.ClientPolicy.NATIVE_GRANT),
                     Set.of(CALLBACK), Set.of("read"),
-                java.util.Map.of("read", new com.khesam.clients.api.ClientPolicy.Scope(1, "Read balance")));
+                java.util.Map.of("read", new com.khesam.clients.api.ClientPolicy.Scope(1, "Read balance")), null);
             assertThat(row.usableAt(NOW)).isEqualTo(category == FIRST_PARTY_MOBILE);
         }
         assertThat(panel(FIRST_PARTY_MOBILE, false, null).policy().nativeEnabled()).isFalse();
+    }
+
+    @Test void onlyConfidentialSokanCanPublishTheRefreshProfile() {
+        for (var category : ClientCategory.values()) {
+            for (boolean confidential : new boolean[]{true, false}) {
+                var policy = new RefreshPolicy(900, 3600);
+                var row = new Registration(UUID.randomUUID(), "panel", "Panel", NOW, null, 2, "ACTIVE", category,
+                        "DELEGATED", "urn:api", confidential ? "client_secret_basic" : "none",
+                        confidential ? VERIFIER : null, confidential ? NOW.plusSeconds(60) : null,
+                        false, 90, 300, "self-contained", Set.of("authorization_code", "refresh_token"),
+                        Set.of(CALLBACK), Set.of("read"), java.util.Map.of(), policy);
+                assertThat(row.usableAt(NOW)).isEqualTo(confidential && category == SOKAN);
+            }
+        }
+        assertThatIllegalArgumentException().isThrownBy(() -> new RefreshPolicy(299, 3600));
+        assertThatIllegalArgumentException().isThrownBy(() -> new RefreshPolicy(900, 899));
+        assertThatIllegalArgumentException().isThrownBy(() -> new RefreshPolicy(900, 3601));
     }
 
     @Test void consentAndPartnerRolloutFailClosed() {

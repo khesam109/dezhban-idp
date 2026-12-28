@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="016a-refresh-01-tables" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/01-tables.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/01-tables.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="016a-refresh-02-keys" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/02-keys.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/02-keys.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="016a-refresh-03-indexes" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/03-indexes.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/03-indexes.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="016a-refresh-04-generation" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/04-generation.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/04-generation.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="016a-refresh-05-access" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/05-access.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/05-access.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="016a-refresh-06-clients" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/06-clients.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/06-clients.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="016a-refresh-07-audit" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/07-audit.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/07-audit.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="016a-refresh-08-runtime" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/08-runtime.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/guard.sql" relativeToChangelogFile="true" splitStatements="false"/>
+            <sqlFile path="rollback/08-runtime.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

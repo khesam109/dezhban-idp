@@ -15,7 +15,7 @@ import static com.khesam.grants.data.LifecycleSql.read;
 @Repository
 public class OracleTokenLifecycle implements TokenLifecycle {
     private final NamedParameterJdbcTemplate jdbc;
-    private final String select = read("status"), lockCode = read("lock-code"), lockToken = read("lock-token"),
+    private final String select = read("status"), lockCode = read("lock-code"), lockToken = read("lock-jti"),
             revoke = read("client-token");
 
     public OracleTokenLifecycle(NamedParameterJdbcTemplate jdbc) throws IOException { this.jdbc = jdbc; }
@@ -26,6 +26,7 @@ public class OracleTokenLifecycle implements TokenLifecycle {
 
     private Optional<Issued> issued(ResultSet rs) throws SQLException {
         if (!rs.next()) return Optional.empty();
+        boolean familyValid = rs.getInt("FAMILY_VALID") == 1;
         boolean consentValid = rs.getString("ELIGIBLE_ID") != null;
         var grant = UUID.fromString(rs.getString("ID"));
         var client = rs.getString("CLIENT_ID");
@@ -47,7 +48,7 @@ public class OracleTokenLifecycle implements TokenLifecycle {
             if (!scopes.add(rs.getString("SCOPE_CODE")) || scopes.size() > 32)
                 throw new IllegalStateException("Ambiguous token provenance");
         } while (rs.next());
-        return Optional.of(new Issued(grant, registration, client, revision, audience, scopes, proof, version, redirect, token, consentValid));
+        return Optional.of(new Issued(grant, registration, client, revision, audience, scopes, proof, version, redirect, token, consentValid, familyValid));
     }
 
     @Override @Transactional

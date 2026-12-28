@@ -26,12 +26,14 @@ public final class DezhbanRegisteredClients implements RegisteredClientRepositor
         this.registry = registry;
     }
 
+    // 16A stores reviewed policy offline. Keep these registrations out of the web
+    // chain until the 16B provider and renewable consent notice are installed.
     @Override public RegisteredClient findById(String id) {
-        return registry.byId(id).map(DezhbanRegisteredClients::map).orElse(null);
+        return registry.byId(id).filter(r -> r.refresh() == null).map(DezhbanRegisteredClients::map).orElse(null);
     }
 
     @Override public RegisteredClient findByClientId(String clientId) {
-        return registry.byClientId(clientId).map(DezhbanRegisteredClients::map).orElse(null);
+        return registry.byClientId(clientId).filter(r -> r.refresh() == null).map(DezhbanRegisteredClients::map).orElse(null);
     }
 
     @Override public void save(RegisteredClient client) {

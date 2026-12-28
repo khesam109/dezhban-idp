@@ -45,7 +45,7 @@ public interface ConsentStore {
                     || (reuse != null && (remember || !selected.equals(requested)))) throw new IllegalArgumentException();
         }
     }
-    record Relationship(Pair pair, Snapshot latest, Set<String> outstanding) {
+    record Relationship(Pair pair, Snapshot latest, Set<String> outstanding, Instant renewalUntil) {
         public Relationship { outstanding = Set.copyOf(outstanding); }
     }
 

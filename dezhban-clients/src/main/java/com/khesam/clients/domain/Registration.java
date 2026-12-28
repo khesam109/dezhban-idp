@@ -16,7 +16,7 @@ public record Registration(UUID id, String clientId, String name, Instant create
                            long version, String status, ClientCategory category, String mode, String audience,
                            String method, String verifier, Instant expiresAt, Boolean consent, Integer codeSeconds,
                            int tokenSeconds, String format, Set<String> grants, Set<String> redirects, Set<String> scopes,
-                           Map<String, ClientPolicy.Scope> catalog) {
+                           Map<String, ClientPolicy.Scope> catalog, ClientPolicy.RefreshPolicy refresh) {
     // Match the exact operator profile. Never delegate an untrusted encoder ID or an unbounded cost.
     private static final Pattern VERIFIER = Pattern.compile("\\{bcrypt}\\$2[aby]\\$12\\$[./A-Za-z0-9]{53}");
 
@@ -46,17 +46,21 @@ public record Registration(UUID id, String clientId, String name, Instant create
             return false;
         }
 
+        // The extra grant is opt-in. A direct SQL edit must satisfy the same profile as publication.
+        if (refresh != null && (!confidential || category != ClientCategory.SOKAN || tokenSeconds > 300
+                || !"self-contained".equals(format)
+                || !grants.equals(Set.of("authorization_code", "refresh_token")))) return false;
         if (category == ClientCategory.APPLICATION_PROVIDER) {
             return confidential && "MACHINE".equals(mode) && grants.equals(Set.of("client_credentials"))
                     && redirects.isEmpty() && consent == null && codeSeconds == null;
         }
         // A native signature cannot answer a browser prompt. Sokan issuance requires Basic.
-        if (Boolean.TRUE.equals(consent) && (!grants.equals(Set.of("authorization_code"))
+        if (Boolean.TRUE.equals(consent) && (grants.contains(ClientPolicy.NATIVE_GRANT)
                 || (category == ClientCategory.SOKAN && !confidential)
                 || !catalog.keySet().equals(scopes) || catalog.values().stream().anyMatch(s ->
                     s.version() < 0 || s.description() == null || s.description().isBlank()))) return false;
         return (!confidential || category == ClientCategory.SOKAN)
-                && "DELEGATED".equals(mode) && (grants.equals(Set.of("authorization_code"))
+                && "DELEGATED".equals(mode) && (refresh != null || grants.equals(Set.of("authorization_code"))
                     || (category == ClientCategory.FIRST_PARTY_MOBILE && tokenSeconds <= 300
                         && "self-contained".equals(format)
                         && grants.equals(Set.of("authorization_code", ClientPolicy.NATIVE_GRANT))))
@@ -86,6 +90,6 @@ public record Registration(UUID id, String clientId, String name, Instant create
 
     public ClientPolicy policy() {
         return new ClientPolicy(id, clientId, category, audience, notBefore, version, redirects, scopes,
-                grants.contains(ClientPolicy.NATIVE_GRANT), Boolean.TRUE.equals(consent), name, catalog);
+                grants.contains(ClientPolicy.NATIVE_GRANT), Boolean.TRUE.equals(consent), name, catalog, refresh);
     }
 }

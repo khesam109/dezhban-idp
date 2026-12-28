@@ -1,0 +1,11 @@
+-- Digest lookup is restricted to the authenticated registration. Spent rows remain
+-- visible even after their own expiry so that a live successor cannot hide reuse.
+SELECT R.GRANT_ID, R.GENERATION, R.CONSUMED_AT, F.ABSOLUTE_EXPIRES_AT
+FROM DEZHBAN.OAUTH_REFRESH_TOKEN R
+JOIN DEZHBAN.OAUTH_REFRESH_FAMILY F ON F.GRANT_ID = R.GRANT_ID
+JOIN DEZHBAN.OAUTH_GRANT G ON G.ID = F.GRANT_ID
+JOIN DEZHBAN.OAUTH_CLIENT C ON C.ID = G.CLIENT_REGISTRATION_ID
+WHERE R.TOKEN_DIGEST = :digest AND C.ID = :registration AND C.VERSION = :revision
+  AND C.CLIENT_AUTH_METHOD = 'client_secret_basic' AND C.CLIENT_CATEGORY = 'SOKAN'
+  AND C.STATUS = 'ACTIVE' AND C.SECRET_EXPIRES_AT > SYSTIMESTAMP
+  AND F.REVOKED_AT IS NULL
