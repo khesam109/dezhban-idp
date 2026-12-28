@@ -90,7 +90,9 @@ class NativeHttpsTest extends NativeLab {
                 "authentication/010a-device/sql/01-tables", "authentication/010a-device/sql/05-password-view",
                 "grants/012-authorization-code/sql/01-tables", "grants/012-authorization-code/sql/04-evidence",
                 "grants/012a-native/sql/02-table", "clients/013-introspectors/sql/01-table",
-                "clients/013-introspectors/sql/03-client-ids", "grants/013-lifecycle/sql/01-table", "native/local", "grants/012a-native/sql/05-evidence")) {
+                "clients/013-introspectors/sql/03-client-ids", "grants/013-lifecycle/sql/01-table", "grants/015-consent/sql/01-tables",
+                "grants/015-consent/sql/03-link", "access/009-access/sql/05-oauth-scope", "native/local",
+                "grants/012a-native/sql/05-evidence", "grants/015-consent/sql/06-views")) {
             var path = (file.startsWith("native/") ? "" : "db/changelog/") + file + ".sql";
             var sql = new ClassPathResource(path).getContentAsString(UTF_8).replace("WITH READ ONLY", "");
             for (String statement : sql.split(";")) if (!statement.isBlank()) jdbc.execute(statement);

@@ -3,12 +3,21 @@ package com.khesam.clients.api;
 import com.khesam.access.api.EffectiveAccess;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
 /** One usable registration revision. Resolve again before exchanging a code or renewing a grant. */
 public record ClientPolicy(UUID id, String clientId, ClientCategory category, String audience,
-                           Instant notBefore, long version, Set<String> redirects, Set<String> scopes, boolean nativeEnabled) {
+                           Instant notBefore, long version, Set<String> redirects, Set<String> scopes, boolean nativeEnabled,
+                           boolean consentRequired, String name, Map<String, Scope> catalog) {
+    public record Scope(long version, String description) {}
+
+    public ClientPolicy(UUID id, String clientId, ClientCategory category, String audience, Instant notBefore,
+                        long version, Set<String> redirects, Set<String> scopes, boolean nativeEnabled) {
+        this(id, clientId, category, audience, notBefore, version, redirects, scopes, nativeEnabled, false, clientId, Map.of());
+    }
+
     public static final String NATIVE_GRANT = "urn:uuid:6acd1aa6-bdf2-4777-af31-26e7ac79cdf4";
 
     public ClientPolicy(UUID id, String clientId, ClientCategory category, String audience, Instant notBefore,
@@ -17,11 +26,12 @@ public record ClientPolicy(UUID id, String clientId, ClientCategory category, St
     }
 
     public boolean permitsNative(Set<String> requested, EffectiveAccess user) {
-        return nativeEnabled && category == ClientCategory.FIRST_PARTY_MOBILE && permitsScopes(requested)
+        return !consentRequired && nativeEnabled && category == ClientCategory.FIRST_PARTY_MOBILE && permitsScopes(requested)
                 && user != null && user.eligibleScopes().containsAll(requested);
     }
 
     public ClientPolicy {
+        catalog = Map.copyOf(catalog);
         redirects = Set.copyOf(redirects);
         scopes = Set.copyOf(scopes);
     }

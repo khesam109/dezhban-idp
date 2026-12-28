@@ -1,0 +1,11 @@
+DECLARE
+    records NUMBER;
+BEGIN
+    SELECT COUNT(*) INTO records FROM (
+        SELECT 1 FROM DEZHBAN.OAUTH_CONSENT WHERE ROWNUM = 1
+        UNION ALL SELECT 1 FROM DEZHBAN.OAUTH_GRANT WHERE CONSENT_DECISION_ID IS NOT NULL AND ROWNUM = 1
+    );
+    IF records > 0 THEN
+        RAISE_APPLICATION_ERROR(-20150, 'Consent evidence exists. Stop issuance and roll forward.');
+    END IF;
+END;

@@ -64,6 +64,9 @@ public final class ClientPublisher {
         if (change.expectedVersion() == 0 && change.clientId().startsWith("rs-")) {
             throw new IllegalArgumentException("Reserved resource-server prefix");
         }
+        if (enableNative && !Boolean.FALSE.equals(change.consent())) {
+            throw new IllegalArgumentException("Native grants require an explicit exemption");
+        }
         if (enableNative && change.category() != ClientCategory.FIRST_PARTY_MOBILE) {
             throw new IllegalArgumentException("Only first-party mobile registrations may opt in");
         }

@@ -37,7 +37,7 @@ class AccessTokenVerifierTest {
             var proof = new GrantStore.Proof(SUBJECT, 1, 2, "PASSWORD", UUID.randomUUID(), UUID.randomUUID(), NOW, false);
             var token = new GrantStore.Access(JTI, "previous", NOW, NOW.plusSeconds(300));
             return Optional.of(new Issued(UUID.randomUUID(), UUID.randomUUID(), "mobile", 1,
-                    "api", Set.of("read", "write"), proof, null, "https://client.example", token));
+                    "api", Set.of("read", "write"), proof, null, "https://client.example", token, true));
         }
 
         public void revoke(Issued issued, UUID caller, long revision) { throw new AssertionError(); }

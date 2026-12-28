@@ -65,7 +65,7 @@ public final class NativeFlowService {
 
     private ClientPolicy client(NativeRequest request) {
         var p = registry.active(request.client()).orElseThrow(IllegalArgumentException::new);
-        check(p.nativeEnabled() && p.category() == ClientCategory.FIRST_PARTY_MOBILE
+        check(!p.consentRequired() && p.nativeEnabled() && p.category() == ClientCategory.FIRST_PARTY_MOBILE
                 && p.scopes().containsAll(request.scopes()));
         if (request.callback() != null) {
             check(p.redirects().contains(request.callback()) && CodeIssuer.supported(registered(p), request.callback()));

@@ -6,6 +6,7 @@ import com.khesam.clients.api.ClientPolicy;
 import java.net.URI;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -14,11 +15,13 @@ import java.util.regex.Pattern;
 public record Registration(UUID id, String clientId, String name, Instant createdAt, Instant notBefore,
                            long version, String status, ClientCategory category, String mode, String audience,
                            String method, String verifier, Instant expiresAt, Boolean consent, Integer codeSeconds,
-                           int tokenSeconds, String format, Set<String> grants, Set<String> redirects, Set<String> scopes) {
+                           int tokenSeconds, String format, Set<String> grants, Set<String> redirects, Set<String> scopes,
+                           Map<String, ClientPolicy.Scope> catalog) {
     // Match the exact operator profile. Never delegate an untrusted encoder ID or an unbounded cost.
     private static final Pattern VERIFIER = Pattern.compile("\\{bcrypt}\\$2[aby]\\$12\\$[./A-Za-z0-9]{53}");
 
     public Registration {
+        catalog = Map.copyOf(catalog);
         grants = Set.copyOf(grants);
         redirects = Set.copyOf(redirects);
         scopes = Set.copyOf(scopes);
@@ -29,7 +32,6 @@ public record Registration(UUID id, String clientId, String name, Instant create
     }
 
     public boolean usableAt(Instant now) {
-        // No consent UI or partner onboarding yet. Never silently turn a required prompt off.
         if (!"ACTIVE".equals(status) || category == ClientCategory.THIRD_PARTY_MOBILE
                 || createdAt.isAfter(now) || (notBefore != null && now.isBefore(notBefore))
                 || scopes.isEmpty() || name.isBlank() || audience.isBlank()
@@ -48,12 +50,17 @@ public record Registration(UUID id, String clientId, String name, Instant create
             return confidential && "MACHINE".equals(mode) && grants.equals(Set.of("client_credentials"))
                     && redirects.isEmpty() && consent == null && codeSeconds == null;
         }
+        // A native signature cannot answer a browser prompt. Sokan issuance requires Basic.
+        if (Boolean.TRUE.equals(consent) && (!grants.equals(Set.of("authorization_code"))
+                || (category == ClientCategory.SOKAN && !confidential)
+                || !catalog.keySet().equals(scopes) || catalog.values().stream().anyMatch(s ->
+                    s.version() < 0 || s.description() == null || s.description().isBlank()))) return false;
         return (!confidential || category == ClientCategory.SOKAN)
                 && "DELEGATED".equals(mode) && (grants.equals(Set.of("authorization_code"))
                     || (category == ClientCategory.FIRST_PARTY_MOBILE && tokenSeconds <= 300
                         && "self-contained".equals(format)
                         && grants.equals(Set.of("authorization_code", ClientPolicy.NATIVE_GRANT))))
-                && Boolean.FALSE.equals(consent) && codeSeconds != null && codeSeconds >= 1 && codeSeconds <= 300
+                && consent != null && codeSeconds != null && codeSeconds >= 1 && codeSeconds <= 300
                 && !redirects.isEmpty() && redirects.stream().allMatch(Registration::validCallback);
     }
 
@@ -79,6 +86,6 @@ public record Registration(UUID id, String clientId, String name, Instant create
 
     public ClientPolicy policy() {
         return new ClientPolicy(id, clientId, category, audience, notBefore, version, redirects, scopes,
-                grants.contains(ClientPolicy.NATIVE_GRANT));
+                grants.contains(ClientPolicy.NATIVE_GRANT), Boolean.TRUE.equals(consent), name, catalog);
     }
 }

@@ -54,8 +54,9 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
                 "/webauthn/register", "/webauthn/verify", "/webauthn/confirm", "/webauthn/revoke").contains(path);
         boolean hardware = hardwareEnabled && (post ? Set.of("/sokan/login", "/sokan/challenge")
                 : Set.of("/sokan/login", "/sokan/account")).contains(path);
-        boolean lab = labOrigin != null && (post ? path.equals("/authorization/cancel")
-                : Set.of("/authorization/login", "/authorization/result", "/authorization/restart").contains(path));
+        boolean lab = labOrigin != null && (post ? Set.of("/authorization/cancel",
+                "/authorization/consent", "/authorization/disconnect").contains(path)
+                : Set.of("/authorization/login", "/authorization/result", "/authorization/restart", "/authorization/consents").contains(path));
         if (labOrigin != null) {
             response.setHeader("Referrer-Policy", "no-referrer");
             response.setHeader("Cache-Control", "no-store");
@@ -156,7 +157,12 @@ public final class BrowserEntryFilter extends OncePerRequestFilter {
         // Both populations use the same local result. Its controller spends the winning
         // flow first, then BrowserAccess rechecks evidence. Never redirect stale OAuth to direct login.
         if (path.startsWith("/authorization/")) {
-            if (path.equals("/authorization/result") || path.equals("/authorization/restart")) return true;
+            if (Set.of("/authorization/result", "/authorization/restart", "/authorization/consent").contains(path)) return true;
+            if (Set.of("/authorization/consents", "/authorization/disconnect").contains(path)) {
+                if (guard.accepts(auth)) return true;
+                response.setStatus(403);
+                return false;
+            }
             response.setStatus(409);
             return false;
         }

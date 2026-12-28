@@ -22,7 +22,7 @@ import static java.time.temporal.ChronoUnit.MICROS;
 @Repository
 public class OracleGrantStore implements GrantStore {
     private final NamedParameterJdbcTemplate jdbc;
-    private final String issue, scope, code, find, lock, consume, token, replay;
+    private final String issue, scope, code, find, lock, consume, token, replay, lockConsent, eligible;
 
     public OracleGrantStore(NamedParameterJdbcTemplate jdbc) throws IOException {
         this.jdbc = jdbc;
@@ -34,6 +34,8 @@ public class OracleGrantStore implements GrantStore {
         consume = sql("consume");
         token = sql("token");
         replay = sql("replay");
+        lockConsent = sql("consent/lock-grant");
+        eligible = sql("consent/eligible");
     }
 
     private static String sql(String name) throws IOException {
@@ -58,8 +60,15 @@ public class OracleGrantStore implements GrantStore {
 
     @Override @Transactional
     public void issue(Grant grant, String value) {
+        issue(grant, value, null);
+    }
+
+    // Only the consent writer may supply an approval, inside the same transaction.
+    @Transactional(propagation = Propagation.MANDATORY)
+    void issue(Grant grant, String value, UUID approval) {
         var proof = grant.proof();
         var params = key(grant.id(), value)
+                .addValue("decision", approval == null ? null : approval.toString(), java.sql.Types.VARCHAR)
                 .addValue("issued", utc(grant.issued())).addValue("expires", utc(grant.expires()))
                 .addValue("registration", grant.registration().toString()).addValue("revision", grant.revision())
                 .addValue("subject", proof.subject().toString()).addValue("attempt", proof.attempt().toString())
@@ -73,7 +82,8 @@ public class OracleGrantStore implements GrantStore {
         // A session FK can also identify a failed save. Require the exact successful factor
         // through the restricted evidence view before releasing the redirect.
         var saved = find(value).orElseThrow(() -> new IllegalStateException("Missing grant evidence")).grant();
-        if (!saved.id().equals(grant.id()) || !saved.client().equals(grant.client())
+        if (jdbc.queryForList(eligible, params, String.class).size() != 1
+                || !saved.id().equals(grant.id()) || !saved.client().equals(grant.client())
                 || !saved.scopes().equals(grant.scopes()) || saved.proof().user() != proof.user()
                 || saved.proof().authenticator() != proof.authenticator() || !saved.proof().method().equals(proof.method())
                 || !saved.proof().correlation().equals(proof.correlation())) throw new IllegalStateException("Invalid grant evidence");
@@ -113,6 +123,9 @@ public class OracleGrantStore implements GrantStore {
                 .addValue("jti", candidate.jti().toString()).addValue("kid", candidate.keyId());
         // Oracle may wait here. A separate UPDATE samples database time *after* the wait.
         if (jdbc.queryForList(lock, params, String.class).size() != 1) return false;
+        // Lock code before pair. Withdrawal only locks the pair. The next statement
+        // samples the withdrawal boundary again after any wait under READ COMMITTED.
+        jdbc.queryForList(lockConsent, params, String.class);
         if (jdbc.update(consume, params) != 1) {
             // A racing valid redemption can have committed since PKCE verification.
             // Returning normally commits the revocation before the adapter raises invalid_grant.

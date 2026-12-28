@@ -26,6 +26,7 @@ public class OracleTokenLifecycle implements TokenLifecycle {
 
     private Optional<Issued> issued(ResultSet rs) throws SQLException {
         if (!rs.next()) return Optional.empty();
+        boolean consentValid = rs.getString("ELIGIBLE_ID") != null;
         var grant = UUID.fromString(rs.getString("ID"));
         var client = rs.getString("CLIENT_ID");
         var registration = UUID.fromString(rs.getString("CLIENT_REGISTRATION_ID"));
@@ -46,7 +47,7 @@ public class OracleTokenLifecycle implements TokenLifecycle {
             if (!scopes.add(rs.getString("SCOPE_CODE")) || scopes.size() > 32)
                 throw new IllegalStateException("Ambiguous token provenance");
         } while (rs.next());
-        return Optional.of(new Issued(grant, registration, client, revision, audience, scopes, proof, version, redirect, token));
+        return Optional.of(new Issued(grant, registration, client, revision, audience, scopes, proof, version, redirect, token, consentValid));
     }
 
     @Override @Transactional

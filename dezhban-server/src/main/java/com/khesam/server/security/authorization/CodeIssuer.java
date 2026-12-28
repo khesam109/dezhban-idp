@@ -4,6 +4,7 @@ import com.khesam.authentication.api.BrowserPrincipal;
 import com.khesam.clients.api.ClientRegistry;
 import com.khesam.clients.security.DezhbanRegisteredClients;
 import com.khesam.grants.api.GrantStore;
+import com.khesam.grants.api.ConsentStore;
 import com.khesam.server.security.browser.AuthorizationFlow;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.authorization.*;
@@ -23,11 +24,14 @@ public final class CodeIssuer implements AuthorizationServerContext {
     private final RegisteredClientRepository clients;
     private final ClientRegistry registry;
     private final GrantStore store;
+    private final ConsentStore consents;
     private final Clock clock;
     private final NativeFlowService nativeFlows;
 
     public CodeIssuer(AuthorizationServerSettings settings, RegisteredClientRepository clients,
-                      ClientRegistry registry, GrantStore store, Clock clock, NativeFlowService nativeFlows) {
+                      ClientRegistry registry, GrantStore store, Clock clock, NativeFlowService nativeFlows,
+                      ConsentStore consents) {
+        this.consents = consents;
         this.nativeFlows = nativeFlows;
         this.settings = settings;
         this.clients = clients;
@@ -56,18 +60,25 @@ public final class CodeIssuer implements AuthorizationServerContext {
 
     /** Called only after spending the browser continuation and checking live delegation. */
     public String issue(AuthorizationFlow flow, Authentication user) {
+        return issue(flow, user, null, null);
+    }
+
+    String issue(AuthorizationFlow flow, Authentication user, ConsentStore.Approval approval,
+                 ConsentStore.LocalCheck local) {
         var binding = Objects.requireNonNull(flow.binding());
         var proof = (BrowserPrincipal) user.getPrincipal();
         var stage = new ProtocolAuthorization(null);
         var provider = new OAuth2AuthorizationCodeRequestAuthenticationProvider(clients, stage,
-                new InMemoryOAuth2AuthorizationConsentService());
+                approval == null ? new InMemoryOAuth2AuthorizationConsentService()
+                        : new ConsentProjection(approval));
         var defaults = new OAuth2AuthorizationCodeRequestAuthenticationValidator();
         provider.setAuthenticationValidator(context -> {
             defaults.accept(context);
             var client = context.getRegisteredClient();
             if (!supported(client, flow.redirect()) || !flow.registration().toString().equals(client.getId())
                     || !Long.valueOf(flow.revision()).equals(client.getClientSettings().getSetting(DezhbanRegisteredClients.REVISION))
-                    || client.getClientSettings().isRequireAuthorizationConsent()) {
+                    || !client.getClientSettings().isRequireProofKey()
+                    || client.getClientSettings().isRequireAuthorizationConsent() != (approval != null)) {
                 throw new IllegalStateException("Registration changed");
             }
         });
@@ -88,7 +99,9 @@ public final class CodeIssuer implements AuthorizationServerContext {
         var code = Objects.requireNonNull(response.getAuthorizationCode());
         var policy = registry.active(flow.clientId()).filter(p -> flow.current(p, clock.instant())
                 && p.acceptsEvidenceAt(proof.authenticatedAt())).orElseThrow();
-        if (!flow.redirect().equals(response.getRedirectUri()) || !flow.scopes().equals(saved.getAuthorizedScopes())
+        if (policy.consentRequired() != (approval != null) || (approval != null && flow.enrolling())
+                || !proof.subject().toString().equals(saved.getPrincipalName())
+                || !flow.redirect().equals(response.getRedirectUri()) || !flow.scopes().equals(saved.getAuthorizedScopes())
                 || !binding.state().equals(response.getState()) || !saved.getRegisteredClientId().equals(policy.id().toString())) {
             throw new IllegalStateException("Unexpected authorization response");
         }
@@ -98,6 +111,7 @@ public final class CodeIssuer implements AuthorizationServerContext {
                 policy.audience(), evidence, saved.getAuthorizedScopes(), flow.redirect(), binding.challenge(),
                 code.getIssuedAt(), code.getExpiresAt());
         if (flow.enrolling()) Objects.requireNonNull(nativeFlows).link(flow, grant, code.getTokenValue());
+        else if (approval != null) consents.issue(approval, grant, code.getTokenValue(), local);
         else store.issue(grant, code.getTokenValue());
         // Preserve the registered URI byte for byte. Only encode the two new parameter values.
         return flow.redirect() + (flow.redirect().contains("?") ? "&" : "?")

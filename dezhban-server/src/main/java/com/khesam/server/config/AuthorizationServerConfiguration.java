@@ -63,9 +63,10 @@ class AuthorizationServerConfiguration {
             RegisteredClientRepository clients, LoginFlowStore flows, BrowserPolicy policy, Clock clock,
             BrowserSecurityContextRepository contexts, ObjectProvider<HardwareTokens> hardware,
             OAuth2AuthorizationService grants, OAuth2TokenGenerator<?> generator, ObjectProvider<CodeIssuer> issuer,
-            ObjectProvider<NativeFlowService> nativeFlows) throws Exception {
+            ObjectProvider<NativeFlowService> nativeFlows, ObjectProvider<ConsentService> consent) throws Exception {
         var admission = new AuthorizationRequestPolicy(AuthorizationRequestPolicy.issuer(settings.getIssuer()),
-                policy, clock, hardware.getIfAvailable() != null, issuer.getIfAvailable() != null, nativeFlows.getIfAvailable());
+                policy, clock, hardware.getIfAvailable() != null, issuer.getIfAvailable() != null, nativeFlows.getIfAvailable(),
+                consent.getIfAvailable() != null);
         // Keep the outer matcher narrower than SAS's aggregate endpoints matcher.
         return http.securityMatcher(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/oauth2/authorize"))
                 .oauth2AuthorizationServer(server -> server.authorizationServerSettings(settings)

@@ -23,6 +23,11 @@ public record AuthorizationFlow(UUID registration, String clientId, long revisio
         this(registration, clientId, revision, category, redirect, scopes, started, expires, null, false);
     }
 
+    public AuthorizationFlow narrow(Set<String> selected) {
+        if (selected.isEmpty() || !scopes.containsAll(selected)) throw new IllegalArgumentException();
+        return new AuthorizationFlow(registration, clientId, revision, category, redirect, selected, started, expires, binding, reused);
+    }
+
     AuthorizationFlow reuse() {
         return new AuthorizationFlow(registration, clientId, revision, category, redirect, scopes, started, expires, binding, true);
     }

@@ -2,6 +2,7 @@ package com.khesam.server.config;
 
 import com.khesam.clients.api.ClientRegistry;
 import com.khesam.grants.api.GrantStore;
+import com.khesam.grants.api.ConsentStore;
 import com.khesam.server.security.authorization.*;
 import com.khesam.server.security.browser.BrowserPolicy;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,8 +41,9 @@ import java.util.*;
 class IssuingConfiguration {
     @Bean
     CodeIssuer codeIssuer(AuthorizationServerSettings settings, RegisteredClientRepository clients,
-                          ClientRegistry registry, GrantStore store, Clock clock, ObjectProvider<NativeFlowService> nativeFlows) {
-        return new CodeIssuer(settings, clients, registry, store, clock, nativeFlows.getIfAvailable());
+                          ClientRegistry registry, GrantStore store, Clock clock, ObjectProvider<NativeFlowService> nativeFlows,
+                          ConsentStore consents) {
+        return new CodeIssuer(settings, clients, registry, store, clock, nativeFlows.getIfAvailable(), consents);
     }
 
     @Bean

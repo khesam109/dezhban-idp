@@ -7,6 +7,7 @@ import com.khesam.clients.api.*;
 import com.khesam.clients.provisioning.IntrospectorPublisher;
 import com.khesam.clients.security.DezhbanRegisteredClients;
 import com.khesam.grants.api.GrantStore;
+import com.khesam.grants.api.ConsentStore;
 import com.khesam.grants.operations.GrantRevoker;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -37,6 +38,12 @@ class BankingJourney extends HttpsCodeLab {
     private static final UUID SUBJECT = UUID.fromString("12345678-1000-4000-8000-012345678901");
     private static final Set<String> SCOPES = Set.of("accounts.read", "transactions.read", "transfers.write");
 
+    private static final UUID CONSENT = UUID.fromString("12345678-2000-4000-8000-012345678903");
+    private static final Map<String, ClientPolicy.Scope> CATALOG = Map.of(
+            "accounts.read", new ClientPolicy.Scope(1, "Read <balances> & {{csrf}}"),
+            "transactions.read", new ClientPolicy.Scope(1, "Read account transactions"),
+            "transfers.write", new ClientPolicy.Scope(1, "Submit transfer instructions"));
+
     // H2 lacks the Oracle binary collation used by the role and client queries.
     @TestConfiguration(proxyBeanMethods = false)
     static class Fixture {
@@ -47,22 +54,30 @@ class BankingJourney extends HttpsCodeLab {
         @Bean @Primary ClientRegistry policy() {
             return new ClientRegistry() {
                 public Optional<ClientPolicy> active(String id) {
+                    if ("review".equals(id)) return Optional.of(new ClientPolicy(CONSENT, id,
+                            ClientCategory.FIRST_PARTY_MOBILE, AUDIENCE, null, 1, Set.of(CALLBACK), SCOPES,
+                            false, true, "Review", CATALOG));
                     return "mobile".equals(id) ? Optional.of(new ClientPolicy(CLIENT, id,
                             ClientCategory.FIRST_PARTY_MOBILE, AUDIENCE, null, 1, Set.of(CALLBACK), SCOPES))
                             : Optional.empty();
                 }
-                public Optional<Identity> identify(UUID id) { return Optional.empty(); }
+                public Optional<Identity> identify(UUID id) {
+                    return Optional.of(new Identity(CONSENT, "review", ClientCategory.FIRST_PARTY_MOBILE, "ACTIVE", 1));
+                }
             };
         }
         @Bean @Primary RegisteredClientRepository registrations() {
-            return new InMemoryRegisteredClientRepository(RegisteredClient.withId(CLIENT.toString()).clientId("mobile")
+            return new InMemoryRegisteredClientRepository(registration(CLIENT, "mobile"), registration(CONSENT, "review"));
+        }
+        private RegisteredClient registration(UUID id, String name) {
+            return RegisteredClient.withId(id.toString()).clientId(name)
                     .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
                     .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                     .scopes(s -> s.addAll(SCOPES)).redirectUri(CALLBACK)
-                    .clientSettings(ClientSettings.builder().requireProofKey(true)
+                    .clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(id.equals(CONSENT))
                             .setting(DezhbanRegisteredClients.REVISION, 1L)
                             .setting(DezhbanRegisteredClients.CATEGORY, "FIRST_PARTY_MOBILE").build())
-                    .tokenSettings(TokenSettings.builder().accessTokenTimeToLive(Duration.ofMinutes(5)).build()).build());
+                    .tokenSettings(TokenSettings.builder().accessTokenTimeToLive(Duration.ofMinutes(5)).build()).build();
         }
     }
 
@@ -136,7 +151,8 @@ class BankingJourney extends HttpsCodeLab {
         try (var app = new SpringApplicationBuilder(DezhbanApplication.class, Fixture.class).properties(signing())
                 .run("--server.address=127.0.0.1", "--server.port=" + port, "--server.ssl.enabled=true",
                         "--server.ssl.key-store=" + temp.resolve("https.p12").toUri(),
-                        "--spring.profiles.active=authorization-code,token-lifecycle", "--dezhban.authorization.issuer=" + base,
+                        "--spring.profiles.active=authorization-code,token-lifecycle,authorization-consent",
+                        "--dezhban.consent.remember-scopes=accounts.read,transactions.read", "--dezhban.authorization.issuer=" + base,
                         "--spring.datasource.url=jdbc:h2:mem:banking;MODE=Oracle;INIT=CREATE SCHEMA IF NOT EXISTS DEZHBAN",
                         "--spring.datasource.password=", "--spring.datasource.hikari.connection-init-sql=",
                         "--spring.jpa.hibernate.ddl-auto=none");
@@ -144,6 +160,8 @@ class BankingJourney extends HttpsCodeLab {
             var jdbc = app.getBean(JdbcTemplate.class);
             NativeHttpsTest.schema(jdbc);
             jdbc.execute(new ClassPathResource("native/banking.sql").getContentAsString(UTF_8));
+            for (String statement : new ClassPathResource("native/consent.sql").getContentAsString(UTF_8).split(";"))
+                if (!statement.isBlank()) jdbc.execute(statement);
             app.getBean(Passwords.class).enroll(1, 0, PASSWORD);
             var store = app.getBean(GrantStore.class);
             var publisher = new IntrospectorPublisher(jdbc.getDataSource());
@@ -156,6 +174,7 @@ class BankingJourney extends HttpsCodeLab {
                 check(http, api, read, "accounts", 200);
                 check(http, api, read, "transactions", 403);
                 check(http, api, read, "transfers", 403);
+                exerciseConsent(http, api, store, app.getBean(ConsentStore.class));
                 var operator = new GrantRevoker(jdbc.getDataSource());
                 assertThat(operator.revoke(read.grant(), UUID.randomUUID(), GrantRevoker.Reason.USER_REQUEST))
                         .isEqualTo(GrantRevoker.Result.REVOKED);
@@ -173,6 +192,102 @@ class BankingJourney extends HttpsCodeLab {
                 lab.destroy();
                 if (!lab.waitFor(10, TimeUnit.SECONDS)) lab.destroyForcibly().waitFor();
             }
+        }
+    }
+
+    private String review(String scopes) {
+        return "/oauth2/authorize?response_type=code&client_id=review&scope=" + scopes
+                + "&state=example-only&redirect_uri=" + CALLBACK
+                + "&code_challenge_method=S256&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+    }
+
+    private HttpResponse<String> resume(Browser browser, String scopes) throws Exception {
+        return browser.send(destination(browser.send(review(scopes), null), "result"), null);
+    }
+
+    private String reference(HttpResponse<String> response) {
+        return "_csrf=" + field(response, "_csrf") + "&flow=" + field(response, "flow");
+    }
+
+    private HttpResponse<String> redeem(String code) throws Exception {
+        return postToken("grant_type=authorization_code&client_id=review&code=" + code
+                + "&redirect_uri=" + CALLBACK + "&code_verifier=" + VERIFIER, null);
+    }
+
+    private Issued narrowed(GrantStore store, String code) throws Exception {
+        var grant = store.find(code).orElseThrow().grant();
+        assertThat(grant.scopes()).containsExactly("accounts.read");
+        var token = redeem(code);
+        assertThat(token.statusCode()).isEqualTo(200);
+        var body = new JsonMapper().readTree(token.body());
+        assertThat(body.get("scope").asString()).isEqualTo("accounts.read");
+        return new Issued(grant.id(), body.get("access_token").asString());
+    }
+
+    private void exerciseConsent(HttpClient http, int api, GrantStore store,
+                                 ConsentStore consents) throws Exception {
+        var pair = new ConsentStore.Pair(SUBJECT, CONSENT);
+        String both = "accounts.read%20transactions.read";
+        String accept = "&decision=allow&scope=accounts.read";
+        try (var browser = new Browser()) {
+            var page = browser.send(destination(browser.send(review(both), null), "login"), null);
+            var login = browser.send("/login", form(page, "0123456789", PASSWORD));
+            var prompt = browser.send(destination(login, "result"), null);
+            assertThat(prompt.statusCode()).isEqualTo(200);
+            assertThat(prompt.headers().firstValue("Content-Security-Policy")).hasValueSatisfying(
+                    value -> assertThat(value).contains("form-action 'self' https://app.example.org;", "frame-ancestors 'none'"));
+            assertThat(prompt.body()).contains("Read &lt;balances&gt; &amp; &#123;", "Remember selected access",
+                    "transactions.read").doesNotContain("example-only", "checked", "transfers.write", "<balances>");
+            assertThat(browser.send("/authorization/consent", "flow=" + field(prompt, "flow") + accept).statusCode())
+                    .isEqualTo(403);
+            String selection = reference(prompt) + accept + "&remember=yes";
+            var first = narrowed(store, code(browser.send("/authorization/consent", selection)));
+            assertThat(browser.send("/authorization/consent", selection).statusCode()).isEqualTo(409);
+            var decision = consents.latest(pair).orElseThrow();
+            assertThat(decision.terms().requested()).hasSize(2);
+            assertThat(decision.selected()).containsExactly("accounts.read");
+            check(http, api, first, "accounts", 200);
+            check(http, api, first, "transactions", 403);
+            // The remembered decision survives the first browser. A new browser must still authenticate.
+            Issued second;
+            try (var another = new Browser()) {
+                var form = another.send(destination(another.send(review("accounts.read"), null), "login"), null);
+                var loggedIn = another.send("/login", form(form, "0123456789", PASSWORD));
+                second = narrowed(store, code(another.send(destination(loggedIn, "result"), null)));
+            }
+            String pending = code(resume(browser, "accounts.read"));
+            assertThat(consents.latest(pair).orElseThrow().id()).isEqualTo(decision.id());
+
+            var mixed = resume(browser, "accounts.read%20transfers.write");
+            assertThat(mixed.body()).doesNotContain("Remember selected access");
+            assertThat(browser.send("/authorization/consent", reference(mixed) + accept + "&remember=yes")
+                    .statusCode()).isEqualTo(400);
+            for (String invalid : List.of("&decision=allow", accept + "&scope=accounts.read", accept + "&scope=transfers.write")) {
+                var invalidForm = reference(resume(browser, both)) + invalid;
+                assertThat(browser.send("/authorization/consent", invalidForm).statusCode()).isEqualTo(400);
+            }
+            var denial = browser.send("/authorization/consent", reference(resume(browser, both)) + "&decision=deny&scope=accounts.read");
+            assertThat(denial.statusCode()).isEqualTo(303);
+            assertThat(denial.headers().firstValue("location")).contains(CALLBACK + "?error=access_denied&state=example-only");
+            assertThat(consents.latest(pair).orElseThrow().selected()).isEmpty();
+            check(http, api, second, "accounts", 200);
+            var stale = reference(resume(browser, "accounts.read"));
+            assertThat(browser.send("/account", null).body()).contains("/authorization/consents");
+            var list = browser.send("/authorization/consents", null);
+            assertThat(list.body()).contains("Remembered access · none", "Unexpired grants · accounts.read");
+            var disconnect = reference(list);
+            assertThat(browser.send("/authorization/disconnect", disconnect).statusCode()).isEqualTo(303);
+            assertThat(browser.send("/authorization/disconnect", disconnect).statusCode()).isEqualTo(409);
+            assertThat(browser.send("/authorization/consent", stale + accept).statusCode()).isEqualTo(409);
+            assertThat(redeem(pending).statusCode()).isEqualTo(400);
+            check(http, api, first, "accounts", 401);
+            check(http, api, second, "accounts", 401);
+
+            var fresh = narrowed(store, code(browser.send("/authorization/consent",
+                    reference(resume(browser, "accounts.read")) + accept)));
+            check(http, api, fresh, "accounts", 200);
+            check(http, api, first, "accounts", 401);
+            assertThat(resume(browser, "accounts.read").statusCode()).isEqualTo(200);
         }
     }
 }
