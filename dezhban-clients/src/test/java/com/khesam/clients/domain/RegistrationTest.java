@@ -19,7 +19,8 @@ class RegistrationTest {
         return new Registration(UUID.randomUUID(), "panel", "Panel", NOW.minusSeconds(30), null, 1,
                 "ACTIVE", category, "DELEGATED", "urn:test", verifier == null ? "none" : "client_secret_basic",
                 verifier, verifier == null ? null : NOW.plusSeconds(1), consent, 90, 300, "self-contained",
-                Set.of("authorization_code"), Set.of(CALLBACK), Set.of("read"));
+                Set.of("authorization_code"), Set.of(CALLBACK), Set.of("read"),
+                java.util.Map.of("read", new com.khesam.clients.api.ClientPolicy.Scope(1, "Read balance")));
     }
 
     @Test void rejectsAmbiguousAndUnsafeRedirectsBeforePublication() {
@@ -46,7 +47,8 @@ class RegistrationTest {
             var row = new Registration(UUID.randomUUID(), "mobile", "Mobile", NOW, null, 1, "ACTIVE", category,
                     "DELEGATED", "urn:api", "none", null, null, false, 90, 300, "self-contained",
                     Set.of("authorization_code", com.khesam.clients.api.ClientPolicy.NATIVE_GRANT),
-                    Set.of(CALLBACK), Set.of("read"));
+                    Set.of(CALLBACK), Set.of("read"),
+                java.util.Map.of("read", new com.khesam.clients.api.ClientPolicy.Scope(1, "Read balance")));
             assertThat(row.usableAt(NOW)).isEqualTo(category == FIRST_PARTY_MOBILE);
         }
         assertThat(panel(FIRST_PARTY_MOBILE, false, null).policy().nativeEnabled()).isFalse();
@@ -54,6 +56,8 @@ class RegistrationTest {
 
     @Test void consentAndPartnerRolloutFailClosed() {
         assertThat(panel(SOKAN, false, null).usableAt(NOW)).isTrue();
+        assertThat(panel(SOKAN, true, VERIFIER).usableAt(NOW)).isTrue();
+        assertThat(panel(FIRST_PARTY_MOBILE, true, null).policy().consentRequired()).isTrue();
         assertThat(panel(SOKAN, true, null).usableAt(NOW)).isFalse();
         assertThat(panel(FIRST_PARTY_MOBILE, false, VERIFIER).usableAt(NOW)).isFalse();
         assertThat(panel(THIRD_PARTY_MOBILE, false, null).usableAt(NOW)).isFalse();

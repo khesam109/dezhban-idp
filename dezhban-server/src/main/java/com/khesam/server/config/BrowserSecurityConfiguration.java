@@ -7,6 +7,7 @@ import com.khesam.authentication.security.webauthn.DeviceAuthenticationProvider;
 import com.khesam.authentication.security.PasswordAuthenticationProvider;
 import com.khesam.server.security.browser.*;
 import com.khesam.server.security.authorization.DelegationDecision;
+import com.khesam.server.security.authorization.ConsentService;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
 import com.khesam.server.security.authorization.AuthorizationRequestPolicy;
 import com.khesam.server.web.LoginController;
@@ -144,6 +145,10 @@ class BrowserSecurityConfiguration {
                         rules.requestMatchers(HttpMethod.GET, "/authorization/login").anonymous()
                                 .requestMatchers(HttpMethod.POST, "/authorization/cancel").anonymous()
                                 .requestMatchers(HttpMethod.GET, "/authorization/result", "/authorization/restart").authenticated();
+                        if (environment.matchesProfiles(ConsentService.PROFILE)) {
+                            rules.requestMatchers(HttpMethod.GET, "/authorization/consents").authenticated()
+                                .requestMatchers(HttpMethod.POST, "/authorization/consent", "/authorization/disconnect").authenticated();
+                        }
                     }
                     rules.requestMatchers(HttpMethod.GET, "/login", "/sokan/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/sokan/challenge").anonymous()

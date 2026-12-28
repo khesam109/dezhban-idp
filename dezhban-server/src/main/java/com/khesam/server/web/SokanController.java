@@ -26,7 +26,7 @@ final class SokanController {
         this.hardware = hardware;
         this.pages = pages;
         form = BrowserPages.template("sokan");
-        account = BrowserPages.template("account").replace("You’re signed in", "Sokan hardware sign-in verified");
+        account = pages.account().replace("You’re signed in", "Sokan hardware sign-in verified");
     }
 
     @GetMapping("/login")

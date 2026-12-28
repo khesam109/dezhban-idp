@@ -54,6 +54,12 @@ final class AuthorizationFixture {
                 "none", null, null, false, 90, 300, "self-contained", Set.of(CALLBACK), Set.of(scope)), nativeEnabled);
     }
 
+    void requireConsent() throws IOException {
+        owner.update(sql("oracle/grants/review-scope"), Map.of("scope", scope));
+        operator.publish(new ClientPublisher.Publication(id, 1, client, "Lab", category, "urn:test:api",
+                "none", null, null, true, 90, 300, "self-contained", Set.of(CALLBACK), Set.of(scope)));
+    }
+
     private void confidential(String secret) {
         var hash = "{bcrypt}" + new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12).encode(secret);
         operator.publish(new ClientPublisher.Publication(id, 0, client, "Lab", category, "urn:test:api",

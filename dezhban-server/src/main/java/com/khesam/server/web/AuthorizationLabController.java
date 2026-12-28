@@ -3,6 +3,8 @@ package com.khesam.server.web;
 import com.khesam.authentication.api.BrowserPrincipal;
 import com.khesam.server.security.authorization.DelegationDecision;
 import com.khesam.server.security.authorization.CodeIssuer;
+import com.khesam.server.security.authorization.ConsentService;
+import com.khesam.grants.api.ConsentStore;
 import org.springframework.beans.factory.ObjectProvider;
 import com.khesam.server.security.browser.LoginFlowStore;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,11 +27,14 @@ final class AuthorizationLabController {
     private final BrowserPages pages;
     private final DelegationDecision decision;
     private final CodeIssuer issuer;
+    private final ConsentService consent;
     private final String mobile;
     private final String sokan;
 
     AuthorizationLabController(LoginFlowStore flows, BrowserPages pages, DelegationDecision decision,
-                               LoginController login, ObjectProvider<CodeIssuer> issuer) throws IOException {
+                               LoginController login, ObjectProvider<CodeIssuer> issuer,
+                               ObjectProvider<ConsentService> consent) throws IOException {
+        this.consent = consent.getIfAvailable();
         this.issuer = issuer.getIfAvailable();
         this.flows = flows;
         this.pages = pages;
@@ -87,7 +92,14 @@ final class AuthorizationLabController {
         boolean allowed = (!flow.enrolling() || (!flow.reused() && proof instanceof com.khesam.authentication.api.PasswordPrincipal))
                 && decision.permits(flow, authentication);
         if (allowed && issuer != null) {
-            var location = issuer.issue(flow, authentication);
+            var start = consent == null ? new ConsentService.Start(null, issuer.issue(flow, authentication))
+                    : consent.begin(flow, authentication);
+            if (start.prompt() != null) {
+                flows.present(request.getSession(false), start.prompt());
+                pages.render(request, response, ConsentController.page(start.prompt(), proof), java.net.URI.create(flow.redirect()));
+                return;
+            }
+            var location = start.location();
             response.setStatus(303);
             response.setHeader("Location", location);
             return;
@@ -97,6 +109,9 @@ final class AuthorizationLabController {
         pages.render(request, response, "<h1>" + title + "</h1><p>Client " + HtmlUtils.htmlEscape(flow.clientId())
                 + "</p><p>Authorization lab only. No code or token was issued.</p>");
     }
+
+    @ExceptionHandler(ConsentStore.Stale.class)
+    void stale(HttpServletResponse response) { response.setStatus(409); }
 
     @ExceptionHandler(RuntimeException.class)
     void unavailable(HttpServletResponse response) { response.setStatus(503); }

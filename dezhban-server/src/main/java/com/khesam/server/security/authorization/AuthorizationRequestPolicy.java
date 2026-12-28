@@ -33,10 +33,12 @@ public final class AuthorizationRequestPolicy extends OncePerRequestFilter {
     private final URI issuer;
     private final boolean hardware;
     private final boolean issuing;
+    private final boolean consent;
     private final NativeFlowService nativeFlows;
 
     public AuthorizationRequestPolicy(URI issuer, BrowserPolicy policy, Clock clock, boolean hardware, boolean issuing,
-                                      NativeFlowService nativeFlows) {
+                                      NativeFlowService nativeFlows, boolean consent) {
+        this.consent = issuing && consent;
         this.nativeFlows = nativeFlows;
         this.issuing = issuing;
         this.issuer = issuer;
@@ -139,7 +141,8 @@ public final class AuthorizationRequestPolicy extends OncePerRequestFilter {
         String category = settings.getSetting(DezhbanRegisteredClients.CATEGORY);
         Long revision = settings.getSetting(DezhbanRegisteredClients.REVISION);
         if ((issuing && !CodeIssuer.supported(client, request.getRedirectUri())) || revision == null || (!FIRST_PARTY_MOBILE.name().equals(category) && !(hardware && SOKAN.name().equals(category)))
-                || settings.isRequireAuthorizationConsent() || !settings.isRequireProofKey()
+                || (settings.isRequireAuthorizationConsent() && (!consent
+                    || request.getAdditionalParameters().containsKey("dezhban_enrollment"))) || !settings.isRequireProofKey()
                 || request.getRedirectUri() == null || !client.getRedirectUris().contains(request.getRedirectUri())
                 || request.getScopes().isEmpty() || !client.getClientId().equals(request.getClientId())) {
             throw new OAuth2AuthorizationCodeRequestAuthenticationException(new OAuth2Error("invalid_request"), request);

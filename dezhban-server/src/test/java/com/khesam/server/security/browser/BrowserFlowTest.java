@@ -2,6 +2,7 @@ package com.khesam.server.security.browser;
 
 import com.khesam.authentication.api.*;
 import com.khesam.identity.api.*;
+import com.khesam.grants.api.ConsentStore;
 import com.khesam.clients.api.ClientCategory;
 import org.junit.jupiter.api.*;
 import org.springframework.mock.web.*;
@@ -270,5 +271,23 @@ class BrowserFlowTest {
         assertThat(session.isInvalid()).isTrue();
         verify(results, only()).record(any(), eq(reason));
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test void promptCannotFollowAnotherAccountTabOrExpiredSession() {
+        var proof = new PasswordPrincipal(subject, 1, 2, now, UUID.randomUUID(), UUID.randomUUID());
+        var flow = new AuthorizationFlow(UUID.randomUUID(), "client", 1, ClientCategory.FIRST_PARTY_MOBILE,
+                "https://app.example/callback", Set.of("read"), now, now.plusSeconds(5));
+        flows.claim(session, flows.start(session), null).publish(proof.attemptId());
+        var terms = new ConsentStore.Terms(1, "App", "api", "v1", Map.of("read", new ConsentStore.Scope(1, "Read")));
+        var pending = new ConsentStore.Request(new ConsentStore.Pair(subject, flow.registration()),
+                proof.attemptId(), 1, terms, flow.expires());
+        flows.present(session, new LoginFlowStore.Prompt("first", flow, pending, false));
+        flows.present(session, new LoginFlowStore.Prompt("second", flow, pending, false));
+        var other = new PasswordPrincipal(UUID.randomUUID(), 1, 2, now, proof.attemptId(), proof.correlationId());
+        assertThatThrownBy(() -> flows.takePrompt(session, proof, "first")).isInstanceOf(ConsentStore.Stale.class);
+        assertThatThrownBy(() -> flows.takePrompt(session, other, "second")).isInstanceOf(ConsentStore.Stale.class);
+        assertThatThrownBy(() -> flows.takePrompt(null, proof, "second")).isInstanceOf(ConsentStore.Stale.class);
+        when(clock.instant()).thenReturn(flow.expires());
+        assertThatThrownBy(() -> flows.takePrompt(session, proof, "second")).isInstanceOf(ConsentStore.Stale.class);
     }
 }

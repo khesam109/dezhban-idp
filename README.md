@@ -1,9 +1,10 @@
 # Dezhban
 
-Dezhban is a Java authorization server reference built one phase at a time. **Phase 14 adds a separate banking API lab that checks each bearer token online with Dezhban.** No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
+Dezhban is a Java authorization server reference built one phase at a time. **Phase 15 adds browser consent, partial approval and owner withdrawal.** The independent banking API checks each bearer online. No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
 
 ## Start here
 
+- [Phase 15 walkthrough and debugger guide](docs/phases/15-walkthrough.md) · [Approved consent design](docs/phases/15-authorization-consent.md) · [Oracle concurrency test](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleConsentIT.java)
 - [Phase 14 walkthrough and debugger guide](docs/phases/14-walkthrough.md) · [Approved design](docs/phases/14-resource-server-lab.md) · [Standalone banking API](dezhban-resource-server-lab) · [Two-process HTTPS test](dezhban-server/src/test/java/com/khesam/server/security/browser/BankingJourney.java)
 - [Phase 13 walkthrough and tests](docs/phases/13-walkthrough.md) · [Approved design](docs/phases/13-grant-lifecycle.md) · [API credentials](dezhban-clients/src/main/resources/db/changelog/clients/013-introspectors) · [Revocation SQL and Liquibase](dezhban-grants/src/main/resources/db/changelog/grants/013-lifecycle)
 - [Phase 12A walkthrough and test guide](docs/phases/12a-walkthrough.md) · [Approved design](docs/phases/12a-native-oauth.md) · [Oracle SQL, rollback and XML](dezhban-grants/src/main/resources/db/changelog/grants/012a-native)
@@ -40,6 +41,14 @@ mvn clean verify
 ```
 
 The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and the H2 test profile disables schema validation. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
+
+## Phase 15 · Review and withdraw access
+
+**Consent can narrow an eligible request.** The client registration and the account’s permissions set its upper bound. An approval can cover a subset of that request. Each issued grant retains its own scope set, even after the customer approves something else. Disconnecting the client invalidates its outstanding consent-backed codes and online tokens. It leaves exempt grants, devices and the browser session alone.
+
+The [seven Oracle changesets](dezhban-grants/src/main/resources/db/changelog/grants/015-consent/changelog.xml) are required before upgrading the server, including for exempt clients. New prompts default to off. Use `authorization-code,token-lifecycle,authorization-consent` together in an isolated HTTPS deployment. Publish a separate consent-required browser registration with reviewed scope descriptions. The mobile device grant requires an explicit exemption. Remembering access defaults to off and requires both an operator allowlist and a customer opt-in.
+
+Run the two commands in the Phase 14 section below. In [BankingJourney.exerciseConsent](dezhban-server/src/test/java/com/khesam/server/security/browser/BankingJourney.java), follow a customer who grants account access and declines transaction access. Then disconnect from `/authorization/consents` and watch the same signed JWT fail at the API. The [walkthrough](docs/phases/15-walkthrough.md) explains the Spring provider, session, SQL locks, rollback and tests.
 
 ## Phase 14 · Follow a JWT into a banking API
 
@@ -117,7 +126,7 @@ Phase 10A introduces no public login route or token grant. Phase 12 binds the br
 
 ## Phase 10 · Trace an OAuth client lookup
 
-Start with the [Spring Security repository](dezhban-clients/src/main/java/com/khesam/clients/security/DezhbanRegisteredClients.java), then inspect the [Oracle snapshot](dezhban-clients/src/main/resources/clients/registration.sql) and [client policy](dezhban-clients/src/main/java/com/khesam/clients/api/ClientPolicy.java). Native mobile and Sokan registrations use the delegated scope catalog. Application providers can request only machine scopes. Partner mobile registrations and clients requiring a consent UI remain unavailable. A clean installation creates no registrations.
+Start with the [Spring Security repository](dezhban-clients/src/main/java/com/khesam/clients/security/DezhbanRegisteredClients.java), then inspect the [Oracle snapshot](dezhban-clients/src/main/resources/clients/registration.sql) and [client policy](dezhban-clients/src/main/java/com/khesam/clients/api/ClientPolicy.java). Native mobile and Sokan registrations use the delegated scope catalog. Application providers can request only machine scopes. Partner mobile registrations remain unavailable. Phase 15 enables reviewed consent-required browser clients under an explicit profile. A clean installation creates no registrations.
 
 ```sh
 mvn -pl dezhban-clients -am -Dtest=ClientPolicyTest,RegistrationTest -Dsurefire.failIfNoSpecifiedTests=false test
@@ -280,7 +289,8 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [12A · native OAuth](docs/phases/12a-walkthrough.md) | Bind the [approved device enrollment](docs/decisions/002-native-device-enrollment.md) to OAuth and test first-party browserless sign-in |
 | [13 · online status](docs/phases/13-walkthrough.md) | Grant lifecycle, administrative revocation and token introspection |
 | [14 · resource server lab](docs/phases/14-walkthrough.md) | Online introspection from an independent API, scope checks and failure handling |
-| 15–16 | Consent and refresh |
+| [15 · consent](docs/phases/15-walkthrough.md) | OAuth authorization consent, partial approval and withdrawal |
+| 16 | Refresh |
 | 17–19 | Administration, operational hardening and OpenID Connect |
 
 The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method.

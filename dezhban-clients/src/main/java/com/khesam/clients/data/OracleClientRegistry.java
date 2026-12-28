@@ -66,7 +66,7 @@ public class OracleClientRegistry implements ClientRegistry {
         if (!rs.next()) return Optional.empty();
         var grants = new HashSet<String>();
         var callbacks = new HashSet<String>();
-        var scopes = new HashSet<String>();
+        var scopes = new HashMap<String, ClientPolicy.Scope>();
         var id = UUID.fromString(rs.getString("ID"));
         var clientId = rs.getString("CLIENT_ID");
         var name = rs.getString("CLIENT_NAME");
@@ -88,13 +88,14 @@ public class OracleClientRegistry implements ClientRegistry {
             switch (rs.getString("KIND")) {
                 case "G" -> grants.add(rs.getString("ITEM"));
                 case "R" -> callbacks.add(rs.getString("ITEM"));
-                case "S" -> scopes.add(rs.getString("ITEM"));
+                case "S" -> scopes.put(rs.getString("ITEM"),
+                        new ClientPolicy.Scope(rs.getLong("SCOPE_VERSION"), rs.getString("DESCRIPTION")));
                 default -> throw new IllegalStateException("Unknown registration item");
             }
         } while (rs.next());
         return Optional.of(new Registration(id, clientId, name, created, cutoff, version, status, category, mode,
                 audience, method, verifier, expiry, consent == null ? null : consent == 1, codeSeconds, ttl,
-                format, grants, callbacks, scopes));
+                format, grants, callbacks, scopes.keySet(), scopes));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

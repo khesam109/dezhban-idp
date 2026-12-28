@@ -44,7 +44,7 @@ public final class TokenActivity {
     }
 
     public Optional<Issued> inspect(String compact, String audience) {
-        return verifier.find(compact, audience).filter(this::trusted).filter(this::permitted)
+        return verifier.find(compact, audience).filter(Issued::consentValid).filter(this::trusted).filter(this::permitted)
                 // No transaction spans remote certificate checks. Read again after the slow path.
                 .filter(row -> tokens.find(row.token().jti()).filter(row::equals).isPresent()
                         && clock.instant().isBefore(row.token().expires()));

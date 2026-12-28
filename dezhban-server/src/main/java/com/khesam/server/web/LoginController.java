@@ -34,7 +34,7 @@ public final class LoginController {
         this.flows = flows;
         this.pages = pages;
         form = BrowserPages.template("login") + script;
-        account = BrowserPages.template("account");
+        account = pages.account();
     }
 
     @GetMapping("/login")

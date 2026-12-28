@@ -26,4 +26,5 @@
     <include file="db/changelog/grants/012a-native/changelog.xml"/>
     <include file="db/changelog/clients/013-introspectors/changelog.xml"/>
     <include file="db/changelog/grants/013-lifecycle/changelog.xml"/>
+    <include file="db/changelog/grants/015-consent/changelog.xml"/>
 </databaseChangeLog>

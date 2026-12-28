@@ -1,6 +1,8 @@
 package com.khesam.server.security.browser;
 
 import com.khesam.authentication.api.LoginContext;
+import com.khesam.grants.api.ConsentStore;
+import com.khesam.authentication.api.BrowserPrincipal;
 import com.khesam.authentication.api.Enrollments.Binding;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -14,6 +16,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.UUID;
 
 /** One object per local HttpSession. Its monitor protects transitions, never hashing or database I/O. */
@@ -57,6 +60,8 @@ public final class LoginFlowStore {
         Object pending;
         UUID savedAttempt;
         Continuation result;
+        Prompt prompt;
+        final LinkedHashMap<String, Disconnect> disconnects = new LinkedHashMap<>();
         Binding enrollment;
         Instant nextHardwareWindow = Instant.MIN;
         int hardwareIssues;
@@ -245,6 +250,62 @@ public final class LoginFlowStore {
             // Spend before going to Oracle. A timeout or denial cannot be replayed.
             state.result = null;
             return clock.instant().isBefore(result.authorization().expires()) ? result.authorization() : null;
+        }
+    }
+
+    public record Prompt(String reference, AuthorizationFlow flow, ConsentStore.Request request, boolean remember) {}
+    public record Disconnect(ConsentStore.Pair pair, long version, UUID attempt, Instant expires) {}
+
+    public void present(HttpSession session, Prompt prompt) {
+        var state = existing(session);
+        if (state == null) throw new ConsentStore.Stale();
+        synchronized (state) {
+            if (!state.ready(prompt.request().attempt()) || !clock.instant().isBefore(prompt.flow().expires()))
+                throw new ConsentStore.Stale();
+            // The latest rendered prompt replaces any abandoned tab without extending its deadline.
+            state.prompt = prompt;
+        }
+    }
+
+    public Prompt takePrompt(HttpSession session, BrowserPrincipal proof, String reference) {
+        var state = existing(session);
+        if (state == null) throw new ConsentStore.Stale();
+        synchronized (state) {
+            var form = state.prompt;
+            if (form == null || !form.reference().equals(reference) || !state.ready(proof.attemptId())
+                    || !form.request().attempt().equals(proof.attemptId())
+                    || !form.request().pair().subject().equals(proof.subject())) throw new ConsentStore.Stale();
+            state.prompt = null;
+            if (!clock.instant().isBefore(form.flow().expires())) throw new ConsentStore.Stale();
+            return form;
+        }
+    }
+
+    public String disconnectForm(HttpSession session, BrowserPrincipal proof, ConsentStore.Relationship row) {
+        var state = existing(session);
+        if (state == null) throw new ConsentStore.Stale();
+        synchronized (state) {
+            if (!state.ready(proof.attemptId()) || !row.pair().subject().equals(proof.subject()))
+                throw new ConsentStore.Stale();
+            String reference = UUID.randomUUID().toString();
+            state.disconnects.values().removeIf(item -> item.pair().equals(row.pair())
+                    || !clock.instant().isBefore(item.expires()));
+            if (state.disconnects.size() >= 64) state.disconnects.pollFirstEntry();
+            state.disconnects.put(reference, new Disconnect(row.pair(), row.latest().version(),
+                    proof.attemptId(), clock.instant().plus(policy.flowLifetime())));
+            return reference;
+        }
+    }
+
+    public Disconnect takeDisconnect(HttpSession session, BrowserPrincipal proof, String reference) {
+        var state = existing(session);
+        if (state == null) throw new ConsentStore.Stale();
+        synchronized (state) {
+            var form = state.disconnects.remove(reference);
+            if (form == null || !state.ready(proof.attemptId()) || !form.attempt().equals(proof.attemptId())
+                    || !form.pair().subject().equals(proof.subject()) || !clock.instant().isBefore(form.expires()))
+                throw new ConsentStore.Stale();
+            return form;
         }
     }
 
