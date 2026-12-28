@@ -4,6 +4,7 @@ Dezhban is a Java authorization server reference built one phase at a time. **Ph
 
 ## Start here
 
+- [Phase 16C database and security review](docs/phases/16c-android-dpop.md) · Proposed Android proof of possession and renewal. Awaiting approval.
 - [Phase 16B walkthrough and debugger guide](docs/phases/16b-walkthrough.md) · [Approved database review](docs/phases/16b-refresh-http.md) · [Sokan HTTPS journey](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRenewalIT.java)
 - [Phase 16A walkthrough and debugger guide](docs/phases/16a-walkthrough.md) · [Approved refresh design](docs/phases/16a-refresh-tokens.md) · [Oracle rotation tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRefreshIT.java)
 - [Phase 15 walkthrough and debugger guide](docs/phases/15-walkthrough.md) · [Approved consent design](docs/phases/15-authorization-consent.md) · [Oracle concurrency test](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleConsentIT.java)
@@ -316,7 +317,7 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [15 · consent](docs/phases/15-walkthrough.md) | OAuth authorization consent, partial approval and withdrawal |
 | [16A · refresh families](docs/phases/16a-walkthrough.md) | Refresh token persistence, rotation and family revocation |
 | [16B · HTTP refresh](docs/phases/16b-walkthrough.md) | Sokan hardware login, explicit renewal consent, rotation and family revocation |
-| 16C | Separate mobile proof review |
+| [16C · Android DPoP review](docs/phases/16c-android-dpop.md) | Proposed proof-bound API access, mobile renewal and replay protection |
 | 17–19 | Administration, operational hardening and OpenID Connect |
 
 The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method.
