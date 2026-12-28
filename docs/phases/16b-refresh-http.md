@@ -1,10 +1,10 @@
 # Phase 16B · Database review for HTTP refresh
 
-**Proposed for approval.** Baseline [Phase 16A](16a-walkthrough.md) on main at `42c539f`. This branch contains a design review only. HTTP refresh stays disabled.
+**Approved design.** Baseline [Phase 16A](16a-walkthrough.md) on main at `42c539f`. See the [implementation walkthrough](16b-walkthrough.md) for the pilot and tests.
 
 ## Decision
 
-**Reuse the DEZHBAN schema as deployed by 16A.** No new tables, columns, sequences, indexes, views, privileges, Liquibase changesets or backfill. The change to SQL is a read of existing columns. The only proposed configuration data is one disposable, confidential Sokan backend registration for the lab. Keep every existing registration unchanged.
+**Reuse the DEZHBAN schema as deployed by 16A.** No new tables, columns, sequences, indexes, views, privileges, Liquibase changesets or backfill. SQL reads existing timestamps and checks the live certificate-status deadline against Oracle time. The only proposed configuration data is one disposable, confidential Sokan backend registration for the lab. Keep every existing registration unchanged.
 
 The question this phase answers is whether a client can renew an existing authorization after the browser session has ended. The answer depends on the original authorization, proof, current policy and remaining token lifetime. Creating a second persisted Spring authorization or extending a Tomcat session would give us two places to decide when access ends.
 
@@ -60,6 +60,6 @@ No new store for browser sessions, raw refresh tokens, serialized Spring objects
 - Require the complete [16A migration](../../dezhban-grants/src/main/resources/db/changelog/grants/016a-refresh/changelog.xml). Leave the XML master and the applied checksums unchanged. No seed script may silently enable a production client.
 - Keep existing standalone code exchange, mobile and device-bound flows unchanged. Public Sokan panels, application providers and third-party clients remain outside the renewal pilot. No secret belongs in JavaScript or an APK.
 - Stop new issuance and rotation independently of online introspection and revocation. Keep withdrawal available for outstanding families. Revoke or drain them before reverting to a 16A binary because its [web registry](../../dezhban-clients/src/main/java/com/khesam/clients/security/DezhbanRegisteredClients.java) hides renewable clients. Preserve evidence and the [retention job](../../db/oracle/phase-12-expired-grants.sql). No reverse DDL is needed for 16B.
-- [OracleRefreshIT](../../dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRefreshIT.java) proves the persistence behavior. The remaining acceptance boundary is a real HTTPS exchange, rotation, revocation and online API denial, including exact response-to-digest correspondence, concurrent use and isolation of unrelated grants. The existing [banking journey](../../dezhban-server/src/test/java/com/khesam/server/security/browser/BankingJourney.java) currently exercises standalone JWTs.
+- [OracleRefreshIT](../../dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRefreshIT.java) proves the persistence behavior. The [HTTPS test](../../dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRenewalIT.java) covers a real HTTPS exchange, rotation, revocation and online API denial, including exact response-to-digest correspondence, concurrent use and isolation of unrelated grants. The existing [banking journey](../../dezhban-server/src/test/java/com/khesam/server/security/browser/BankingJourney.java) currently exercises standalone JWTs.
 
-**Approval requested** · Reuse the 16A schema, extend the digest lookup with the presented token's existing timestamps, and restrict the HTTP pilot to one consent-required confidential Sokan lab client with the fixed notice terms above. This review does not enable production renewal or mobile proof of possession.
+**Approved scope** · Reuse the 16A schema, extend the digest lookup with the presented token's existing timestamps, and restrict the HTTP pilot to one consent-required confidential Sokan lab client with the fixed notice terms above. This review does not enable production renewal or mobile proof of possession.

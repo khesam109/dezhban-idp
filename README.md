@@ -1,10 +1,10 @@
 # Dezhban
 
-Dezhban is a Java authorization server reference built one phase at a time. **Phase 16A adds Oracle refresh-token families, rotation and replay detection. HTTP renewal stays disabled.** The independent banking API checks each bearer online. No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
+Dezhban is a Java authorization server reference built one phase at a time. **Phase 16B adds HTTP refresh and rotation for one explicitly configured confidential Sokan lab backend. Renewal is off by default.** The independent banking API checks each bearer online. No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
 
 ## Start here
 
-- [Phase 16B database review](docs/phases/16b-refresh-http.md) · Proposed HTTP renewal for one confidential Sokan lab client. Awaiting approval.
+- [Phase 16B walkthrough and debugger guide](docs/phases/16b-walkthrough.md) · [Approved database review](docs/phases/16b-refresh-http.md) · [Sokan HTTPS journey](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRenewalIT.java)
 - [Phase 16A walkthrough and debugger guide](docs/phases/16a-walkthrough.md) · [Approved refresh design](docs/phases/16a-refresh-tokens.md) · [Oracle rotation tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRefreshIT.java)
 - [Phase 15 walkthrough and debugger guide](docs/phases/15-walkthrough.md) · [Approved consent design](docs/phases/15-authorization-consent.md) · [Oracle concurrency test](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleConsentIT.java)
 - [Phase 14 walkthrough and debugger guide](docs/phases/14-walkthrough.md) · [Approved design](docs/phases/14-resource-server-lab.md) · [Standalone banking API](dezhban-resource-server-lab) · [Two-process HTTPS test](dezhban-server/src/test/java/com/khesam/server/security/browser/BankingJourney.java)
@@ -44,11 +44,25 @@ mvn clean verify
 
 The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and the H2 test profile disables schema validation. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
 
+## Phase 16B · Renew a grant after the browser closes
+
+The confidential Sokan backend can exchange a hardware-authenticated code for a short JWT and an opaque refresh credential. An explicit approval covers background access. A successful renewal replaces the refresh credential. The original hardware authentication time still caps both lifetimes. No mobile or machine client gains refresh.
+
+**Keep the pilot disabled outside the isolated lab.** The server needs the Phase 16A schema. There is no 16B migration. The [walkthrough](docs/phases/16b-walkthrough.md) explains the profiles, the single-client allowlist, the renewal notice, Oracle checks and how to stop issuance while keeping revocation available. Never put the client secret or refresh token in a browser bundle. Serialize renewal across backend instances. Retrying a spent token closes its family.
+
+To run the complete journey, supply the [isolated Oracle test settings](#3-run-the-oracle-integration-test) and run these commands from the repository root. The test creates a synthetic CA, validator and Sokan account, then starts the independent banking API. No company token or live certificate service is required.
+
+```sh
+mvn -pl dezhban-resource-server-lab package
+mvn -pl dezhban-server -am test -Dtest=OracleRenewalIT -Dsurefire.failIfNoSpecifiedTests=false \
+  -Dbanking.lab.jar="$PWD/dezhban-resource-server-lab/target/dezhban-resource-server-lab-0.1.0-SNAPSHOT.jar"
+```
+
 ## Phase 16A · Refresh-token families in Oracle
 
 One authorization grant can now retain multiple JWT identifiers. A confidential Sokan backend in the lab can exercise rotation through [RefreshStore](dezhban-grants/src/main/java/com/khesam/grants/api/RefreshStore.java). Each successful rotation spends one opaque token. Presenting a spent token again as the owning client closes the live family. The banking API checks this decision online. A local JWT signature check alone cannot see it.
 
-**Keep existing client registrations unchanged.** Publishing a renewable registration in this phase excludes it from Spring’s web client repository. No existing client gains a refresh token. The 15-minute idle and one-hour absolute limits are lab settings. Mobile, partner and machine clients remain ineligible.
+**Keep existing client registrations unchanged.** The web client repository hides renewable registrations unless they qualify for the Phase 16B pilot. No existing client gains a refresh token. The 15-minute idle and one-hour absolute limits are lab settings. Mobile, partner and machine clients remain ineligible.
 
 Read the [migration and rollback notes](docs/phases/16a-walkthrough.md#oracle-rollout) before upgrading. The [XML changelog](dezhban-grants/src/main/resources/db/changelog/grants/016a-refresh/changelog.xml) changes the access-token primary key. Apply the [additional operator privileges](db/oracle/phase-16a-operator-grants.sql) for installations using the Phase 13 revoker. Deploy the [updated cleanup job](db/oracle/phase-12-expired-grants.sql) with the schema. It retains spent digests through the family lifetime.
 
@@ -301,7 +315,7 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [14 · resource server lab](docs/phases/14-walkthrough.md) | Online introspection from an independent API, scope checks and failure handling |
 | [15 · consent](docs/phases/15-walkthrough.md) | OAuth authorization consent, partial approval and withdrawal |
 | [16A · refresh families](docs/phases/16a-walkthrough.md) | Refresh token persistence, rotation and family revocation |
-| [16B · database review](docs/phases/16b-refresh-http.md) | Proposed HTTP refresh and revocation for a confidential Sokan backend |
+| [16B · HTTP refresh](docs/phases/16b-walkthrough.md) | Sokan hardware login, explicit renewal consent, rotation and family revocation |
 | 16C | Separate mobile proof review |
 | 17–19 | Administration, operational hardening and OpenID Connect |
 
