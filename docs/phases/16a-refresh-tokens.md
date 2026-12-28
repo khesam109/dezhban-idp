@@ -1,6 +1,6 @@
 # Phase 16A · Refresh token families and rotation
 
-**Database and architecture proposal for approval.** The baseline is [Phase 15](15-walkthrough.md) on main at ee7f05a. This branch contains documentation only. No schema, endpoint, client or production policy has changed.
+**Approved design.** The baseline is [Phase 15](15-walkthrough.md) at ee7f05a. The [16A walkthrough](16a-walkthrough.md) explains the implementation, tests and HTTP boundary.
 
 ## 1. Database decision
 
@@ -74,7 +74,7 @@ Generate at least 32 cryptographically random bytes using an established secure 
 
 Extend [OAUTH_CLIENT_GRANT_TYPE](../../dezhban-grants/src/main/resources/db/changelog/grants/012a-native/sql/01-profiles.sql) with nullable REFRESH_IDLE_SECONDS and REFRESH_ABSOLUTE_SECONDS, both NUMBER(10,0). The existing composite PK already allows one row per grant type and registration. Extend CLIENT_NATIVE_MODE_CHK to admit refresh_token only in DELEGATED mode with NATIVE_CATEGORY null, preserving both original branches. Require both TTLs on that row, neither on any other. Use explicit null checks because Oracle accepts an UNKNOWN check result. No second enable flag or configurable token reuse switch.
 
-**Suggested lab policy for review** is 900 seconds idle and 3,600 seconds absolute, with 300 ≤ idle ≤ absolute ≤ 3,600 seconds for this first profile. No default opt-in. The idle clock advances only on a successful rotation. It measures token renewal activity, which background requests can also generate. Enforce separate user-inactivity limits in the panel. Require the initial and renewed JWT to fit within the remaining absolute window. A reused login already past that window must reauthenticate before a renewable grant is issued. Cap expiry to the remaining whole seconds and reject an exhausted window. Never update AUTHENTICATED_AT during refresh.
+**Approved lab policy** is 900 seconds idle and 3,600 seconds absolute, with 300 ≤ idle ≤ absolute ≤ 3,600 seconds for this first profile. No default opt-in. The idle clock advances only on a successful rotation. It measures token renewal activity, which background requests can also generate. Enforce separate user-inactivity limits in the panel. Require the initial and renewed JWT to fit within the remaining absolute window. A reused login already past that window must reauthenticate before a renewable grant is issued. Cap expiry to the remaining whole seconds and reject an exhausted window. Never update AUTHENTICATED_AT during refresh.
 
 [ClientPublisher](../../dezhban-clients/src/main/java/com/khesam/clients/provisioning/ClientPublisher.java) must publish the complete grant set and advance the registration revision atomically. [Registration](../../dezhban-clients/src/main/java/com/khesam/clients/domain/Registration.java) must reject incomplete combinations even after direct database edits. Require authorization_code, S256, a confidential Sokan backend using client_secret_basic and a supported JWT profile. Reject public Sokan, mobile, native extension, machine and partner configurations for this first release. A valid but disabled refresh feature must never accidentally issue credentials.
 
@@ -143,7 +143,7 @@ Keep mobile renewal disabled until the separate review. For Android evaluate a d
 
 ## 4. Migration, operations and approval boundary
 
-**16A after approval** covers Oracle persistence, lifecycle transitions, client policy storage, compatibility changes to readers and maintenance, and tests. No web issuance during 16A. **16B** adds opt-in confidential-client issuance, revised notice, token exchange and revocation. **16C** evaluates mobile proof and API changes with its own database review. Each milestone has its own branch and approval gate.
+**16A** covers Oracle persistence, lifecycle transitions, client policy storage, compatibility changes to readers and maintenance, and tests. No web issuance during 16A. **16B** adds opt-in confidential-client issuance, revised notice, token exchange and revocation. **16C** evaluates mobile proof and API changes with its own database review. Each milestone has its own branch and approval gate.
 
 ### Migration order
 
@@ -169,4 +169,4 @@ Keep mobile renewal disabled until the separate review. For Android evaluate a d
 - Verify old standalone, native and consent flows remain unchanged. Test a family with expired A0 and usable R0. Ensure cleanup preserves it. Verify revocation rejects every generation online while a different grant stays usable.
 - In 16B repeat the banking journey through renewal, check the exact response and JWT scopes and verify no raw credentials reach logs or storage.
 
-**Decision requested.** Approve the two-table family model, JTI primary key, per-client limits, strict rotation with family closure on confirmed reuse, short overlap of JWTs, and staged rollout beginning with an opt-in confidential Sokan backend. The proposed 15-minute idle and one-hour absolute limits are lab settings for review. Production activation and Android DPoP require separate decisions.
+**Decision recorded.** Phase 16A implements the family model, JTI primary key, per-client limits and strict replay closure. Web issuance, production activation and Android DPoP require their own reviews.
