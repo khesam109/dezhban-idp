@@ -1,6 +1,6 @@
 # Phase 17A · Sokan account lookup and audit
 
-**Database and security proposal for review** · Based on [Phase 16C](16c-walkthrough.md) at `e4b1a40`. No application, schema or privilege changes in this branch yet.
+**Database design implemented after [Phase 16C](16c-walkthrough.md).** The [walkthrough](17a-walkthrough.md) describes the deployed policy when enabled. The original review proposed explicit consent, manual revision pinning and a five-minute hardware reauthentication window. The simpler policy below supersedes those three proposals.
 
 ## Database decision
 
@@ -12,7 +12,7 @@ The [learning sequence](../../README.md#learning-sequence) groups administration
 
 | Review | Scope | Main Spring Security lesson |
 |---|---|---|
-| **17A, this proposal** | Individual mobile account status, assigned roles and a durable access record | Acting as a resource server, audience restriction and live authorization |
+| **17A, implemented** | Individual mobile account status, assigned roles and a durable access record | Acting as a resource server, audience restriction and live authorization |
 | 17B | Account disable and re-enable, review of cutoffs, session and token invalidation | Fresh authentication, method security, optimistic concurrency and retry safety |
 | 17C | Grant and revoke approved roles within a limited delegation policy | Privilege escalation prevention and separation of duties |
 | 17D | Client registration, scope administration and lifecycle operations | Separate operator privileges, approval and safe handling of client secrets |
@@ -30,7 +30,7 @@ Later rows require their own database reviews. Existing offline operators retain
 
 Use the [unique subject key](../../dezhban-identity/src/main/resources/db/changelog/identity/002-accounts/sql/06-account-constraints.sql) and [assignment index](../../dezhban-access/src/main/resources/db/changelog/access/009-access/sql/16-user-role-account-ix.sql). No second user directory, administrator flag, precomputed role list or JSON snapshot. Read the target and current assignments in one Oracle statement with an outer join so an account with no roles is still visible. Match both account ID and type, exclude future and revoked assignments, and include the status of each assigned role. A disabled role can remain assigned without contributing permissions. A disabled account must also remain visible to authorized support.
 
-### Proposed ADMIN_ACCOUNT_READ
+### ADMIN_ACCOUNT_READ
 
 All fields are mandatory. One row represents one decision on an authenticated, well-formed request to this operation. Use the existing DEZHBAN schema. Keep common columns first.
 
@@ -55,18 +55,18 @@ All fields are mandatory. One row represents one decision on an authenticated, w
 
 ### Provisioning and migration
 
-- Place the audit writer and narrow read projection in the existing access module. Add one XML include after [016c-dpop](../../dezhban-grants/src/main/resources/db/changelog/grants/016c-dpop/changelog.xml) in the [master](../../dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml). After approval provide separate Oracle SQL files and corresponding XML changesets in dependency order. Create the table, add PK, checks and FKs, add indexes, then grant INSERT. No sequence, backfill, change to historical checksums or Hibernate DDL.
+- Place the audit writer and narrow read projection in the existing access module. Add one XML include after [016c-dpop](../../dezhban-grants/src/main/resources/db/changelog/grants/016c-dpop/changelog.xml) in the [master](../../dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml). See the [XML changesets and separate Oracle files](../../dezhban-access/src/main/resources/db/changelog/access/017a-account-read/changelog.xml). Create the table, add PK, checks and FKs, add indexes, then grant INSERT. No sequence, backfill, change to historical checksums or Hibernate DDL.
 - Use explicit reviewed provisioning outside schema migration. Define permission `MOBILE_ACCOUNT_READ`, delegated scope `dezhban.accounts.read` requiring that permission, and a SOKAN_USER role such as `SOKAN_SUPPORT_READER`. Provision a dedicated Sokan registration and explicitly assign the role only to reviewed operators. The [assignment writer](../../db/oracle/phase-09-assignment-grants.sql) and [client publisher](../../db/oracle/phase-10-publisher-grants.sql) stay offline. No grants to existing administrators by default.
 - Deploy with the route disabled. To back out, turn it off and withdraw the dedicated registration and assignments. Quiesce writers and check for retained audit rows **before the first rollback DDL**. Refuse destructive rollback if any exist. On an empty installation reverse the grants, indexes, constraints and table in order. Retain historical assignment records.
 
 ## Security and application boundaries
 
-**Recommended caller.** The confidential Sokan backend obtains a delegated access token through authorization code, S256 PKCE and hardware login. Keep the token and Basic secret on the backend. Use a separate reviewed registration with one audience `urn:dezhban:admin`, only `dezhban.accounts.read`, explicit consent, no refresh grant and a JWT lifetime of at most five minutes. Pin the registration and revision in the opt-in configuration. Consent does not confer business permissions.
+**Recommended caller.** The confidential Sokan backend obtains a delegated access token through authorization code, S256 PKCE and hardware login. Keep the token and Basic secret on the backend. Use a separate reviewed registration with one audience `urn:dezhban:admin`, only `dezhban.accounts.read`, consent disabled for this first-party registration, no refresh grant and a JWT lifetime of at most five minutes. Configure one client ID. Verify the registration UUID and revision against live Oracle data on each request. Consent does not confer business permissions.
 
 **Recommended operation.** A bounded HTTPS POST to `/admin/accounts/lookup` carries a single subject in its body and a single bearer header. A body keeps the customer identifier out of ordinary URL logs. Reject cookies, query parameters, ambiguous inputs and caller-supplied actor metadata. Suppress body and credential logging, rate-limit by source and verified actor, and send no-store responses. Sokan must protect its own browser session against CSRF. Keep Dezhban's browser cookies, consent UI and logout routes separate.
 
 1. A dedicated stateless Spring Security chain handles only the administration API. Default to deny. Adapt the existing [TokenActivity.inspect](../../dezhban-server/src/main/java/com/khesam/server/security/authorization/TokenActivity.java) locally through Spring Security’s opaque token introspection contract. This uses the same signed JWT and current Oracle evidence as online status without an HTTP call from Dezhban to itself or an extra introspector secret. The independent banking API continues using HTTPS introspection.
-2. Require the exact administration audience, approved Sokan registration and revision, a live SOKAN_USER and current hardware trust. Accept session reuse only while the original hardware authentication is less than five minutes old. Recheck that timestamp on every lookup, even for newly minted tokens. Older browser evidence must prompt an explicit restart and fresh hardware login. No automatic logout on a GET. A captured bearer remains usable during this window, so keep the pilot isolated and review sender constraints before production.
+2. Require the exact administration audience, approved Sokan registration and revision, a live SOKAN_USER and current hardware trust. Reuse the ordinary hardware session for authorization while valid. Five minutes limits access token lifetime. No additional hardware freshness window applies to a lookup. A captured bearer remains usable during this window, so keep the pilot isolated and review sender constraints before production.
 3. Enforce both the granted scope and the live permission. A scope limits the token. The permission limits the operator, even if a scope mapping changes. Reject an unauthorized operator before reading the target. Use an application service for the decision and audit transaction. Gate the target projection on the operator’s current local permission and scope eligibility in the same Oracle statement. Distinguish a failed operator gate from an absent target without returning any target data on denial. Run remote certificate validation before opening that transaction. A revocation after the decision cannot retract an already released response.
 4. Commit the decision record **before** releasing any account information. Return a decision from the transactional service and map it to HTTP outside the transaction so an expected denial does not roll back its own audit. ALLOWED records authorization to release a result. Network delivery can still fail after commit. On audit or trust-service failure return 503 without account data. Never retry by silently skipping audit.
 
@@ -82,8 +82,6 @@ Under `com.khesam`, keep HTTP policy in `server.security`, the controller in `se
 
 **Framework review.** The resolved Spring Security 7.2.0 resource-server JAR exposes [OpaqueTokenIntrospector](https://github.com/spring-projects/spring-security/blob/7.2.0/oauth2/oauth2-resource-server/src/main/java/org/springframework/security/oauth2/server/resource/introspection/OpaqueTokenIntrospector.java) and [OpaqueTokenAuthenticationProvider](https://github.com/spring-projects/spring-security/blob/7.2.0/oauth2/oauth2-resource-server/src/main/java/org/springframework/security/oauth2/server/resource/authentication/OpaqueTokenAuthenticationProvider.java). Declare the resource-server dependency explicitly in the server when implementing. Keep the existing SAS token issuance and introspection protocols unchanged.
 
-## Acceptance and approval
+## Review scope
 
-Test with a disposable Sokan backend and synthetic hardware trust. Exercise anonymous, cookie-only, mobile, machine, wrong-client and banking-audience requests. Check explicit assignments, permission withdrawal, disabled roles, no assignments, cross-type lookup, expired hardware evidence, revoked grants and audit storage failure. Prove a request cannot supply its own actor identity. Verify migration from 16C, rerun, empty rollback, rollback refusal with retained evidence, runtime privileges and cleanup independence.
-
-**Requested approval** covers only this read operation, one audit table, the dedicated confidential Sokan registration and the five-minute hardware evidence window. The design assumes a reviewed support operator may inspect any mobile account whose subject they know. If operators must be limited by branch, institution or assigned case, define that relationship before implementation. Knowing a subject does not establish entitlement.
+The [test guide](17a-walkthrough.md#5-test-and-debug) distinguishes the HTTPS journey from simulated failures. The operation assumes a reviewed support operator may inspect any mobile account whose subject they know. If operators must be limited by branch, institution or assigned case, leave the feature off until that relationship is enforced. Knowing a subject does not establish entitlement.
