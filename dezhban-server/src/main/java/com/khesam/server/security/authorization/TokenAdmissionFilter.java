@@ -21,12 +21,18 @@ public final class TokenAdmissionFilter extends OncePerRequestFilter {
     private final BrowserThrottle throttle;
     private final int limit;
     private final boolean nativeEnabled;
+    private final boolean refreshEnabled;
 
     public TokenAdmissionFilter(URI issuer, Clock clock, BrowserPolicy policy) {
         this(issuer, clock, policy, false);
     }
 
     public TokenAdmissionFilter(URI issuer, Clock clock, BrowserPolicy policy, boolean nativeEnabled) {
+        this(issuer, clock, policy, nativeEnabled, false);
+    }
+
+    public TokenAdmissionFilter(URI issuer, Clock clock, BrowserPolicy policy, boolean nativeEnabled, boolean refreshEnabled) {
+        this.refreshEnabled = refreshEnabled;
         this.nativeEnabled = nativeEnabled;
         this.issuer = issuer;
         throttle = new BrowserThrottle(clock);
@@ -73,6 +79,20 @@ public final class TokenAdmissionFilter extends OncePerRequestFilter {
                 || request.getContentLengthLong() < 1 || request.getContentLengthLong() > 8192) return false;
         var headers = Collections.list(request.getHeaders("Authorization"));
         if (!headers.isEmpty() && (headers.size() != 1 || !headers.getFirst().matches("(?i)Basic [A-Za-z0-9+/]{1,512}={0,2}"))) return false;
+        if ("refresh_token".equals(request.getParameter("grant_type"))) {
+            if (!refreshEnabled || headers.size() != 1 || request.getHeader("Cookie") != null
+                    || request.getHeader("Transfer-Encoding") != null || request.getHeader("DPoP") != null) return false;
+            var form = request.getParameterMap();
+            if (!form.containsKey("refresh_token") || !Set.of("grant_type", "refresh_token", "scope").containsAll(form.keySet())
+                    || form.values().stream().anyMatch(values -> values.length != 1)
+                    || !request.getParameter("refresh_token").matches("[A-Za-z0-9_-]{43}")) return false;
+            // Validate before Spring converts the list to a Set and loses duplicate evidence.
+            if (!form.containsKey("scope")) return true;
+            String[] scopes = request.getParameter("scope").split(" ", -1);
+            return scopes.length <= 32 && new HashSet<>(List.of(scopes)).size() == scopes.length
+                    && Arrays.stream(scopes).allMatch(s -> !s.isEmpty() && s.length() <= 128
+                        && s.chars().allMatch(ch -> ch >= 33 && ch <= 126 && ch != 34 && ch != 92));
+        }
         if (NativeGrantAuthenticationToken.TYPE.getValue().equals(request.getParameter("grant_type"))) {
             if (!nativeEnabled || !headers.isEmpty() || request.getHeader("Cookie") != null
                     || request.getHeader("Transfer-Encoding") != null) return false;
@@ -102,6 +122,8 @@ public final class TokenAdmissionFilter extends OncePerRequestFilter {
         if ("invalid_client".equals(reason) && request.getHeader("Authorization") != null) {
             response.setHeader("WWW-Authenticate", "Basic realm=\"dezhban\"");
             error(response, 401, "invalid_client");
+        } else if ("invalid_scope".equals(reason) || "invalid_request".equals(reason)) {
+            error(response, 400, reason);
         } else error(response, 400, "invalid_client".equals(reason) ? "invalid_client" : "invalid_grant");
     }
 

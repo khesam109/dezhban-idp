@@ -1,6 +1,7 @@
 package com.khesam.server.web;
 
 import com.khesam.authentication.api.BrowserPrincipal;
+import com.khesam.clients.security.RenewalPilot;
 import com.khesam.grants.api.ConsentStore.Stale;
 import com.khesam.server.security.authorization.ConsentService;
 import com.khesam.server.security.browser.LoginFlowStore;
@@ -64,6 +65,16 @@ final class ConsentController {
                 """.formatted(text(terms.name()), text(flow.clientId()), text(terms.audience()),
                 text(URI.create(flow.redirect()).getRawAuthority()), flow.sokan() ? "Sokan" : "Mobile",
                 proof.subject().toString().substring(28)));
+        if (RenewalPilot.NOTICE.equals(terms.notice())) {
+            var deadline = proof.authenticatedAt().plusSeconds(RenewalPilot.LIMITS.absoluteSeconds());
+            html.append("""
+                    <p>This backend can renew access in the background after you close the browser.
+                    Renewal stops after 15 minutes without renewal or one hour after hardware sign-in,
+                    whichever comes first. The latest possible end is %s UTC.
+                    A token already issued can work for up to five minutes within that limit.
+                    To end access early, disconnect this client under Manage connected clients.</p>
+                    """.formatted(deadline.truncatedTo(java.time.temporal.ChronoUnit.SECONDS)));
+        }
         html.append(form("consent", prompt.reference()));
         new TreeMap<>(terms.requested()).forEach((code, item) -> html.append("""
                 <label><input type="checkbox" name="scope" value="%s"> %s<br><small>%s</small></label>

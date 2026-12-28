@@ -81,36 +81,6 @@ class BankingJourney extends HttpsCodeLab {
         }
     }
 
-    private static int freePort() throws Exception {
-        try (var socket = new ServerSocket(0)) { return socket.getLocalPort(); }
-    }
-
-    private Process startLab(int port, String credential) throws Exception {
-        Path jar = Path.of(System.getProperty("banking.lab.jar"));
-        assertThat(jar).isAbsolute().isRegularFile();
-        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-jar", jar.toString(), "--server.port=" + port, "--server.ssl.key-store=" + temp.resolve("https.p12").toUri(),
-                "--spring.ssl.bundle.jks.dezhban.truststore.location=" + temp.resolve("https.p12").toUri(),
-                "--spring.ssl.bundle.jks.dezhban.truststore.type=PKCS12",
-                "--banking.issuer=" + base, "--banking.audience=" + AUDIENCE, "--banking.id=rs-banking-lab-v1");
-        // The child has no access to credentials from the parent's environment.
-        process.environment().clear();
-        process.environment().put("SERVER_SSL_KEYSTOREPASSWORD", secret);
-        process.environment().put("SPRING_SSL_BUNDLE_JKS_DEZHBAN_TRUSTSTORE_PASSWORD", secret);
-        process.environment().put("BANKING_SECRET", credential);
-        return process.directory(temp.toFile()).redirectErrorStream(true)
-                .redirectOutput(temp.resolve("lab.log").toFile()).start();
-    }
-
-    private void ready(int port, Process process) throws Exception {
-        var deadline = Instant.now().plusSeconds(40);
-        while (process.isAlive() && Instant.now().isBefore(deadline)) {
-            try (var socket = new Socket("127.0.0.1", port)) { return; }
-            catch (ConnectException starting) { Thread.sleep(100); }
-        }
-        throw new AssertionError("Banking API failed to start");
-    }
-
     private record Issued(UUID grant, String jwt) {
         @Override public String toString() { return "Issued[redacted]"; }
     }
@@ -167,7 +137,7 @@ class BankingJourney extends HttpsCodeLab {
             var publisher = new IntrospectorPublisher(jdbc.getDataSource());
             var api = freePort();
             var credential = publisher.provision("rs-banking-lab-v1", AUDIENCE, Instant.now().plusSeconds(600));
-            var lab = startLab(api, credential);
+            var lab = startLab(api, credential, AUDIENCE, "rs-banking-lab-v1");
             try {
                 ready(api, lab);
                 var read = login(store, "accounts.read");

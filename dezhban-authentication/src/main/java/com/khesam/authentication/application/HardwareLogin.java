@@ -17,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 import java.util.UUID;
 
 import static com.khesam.authentication.domain.LoginReason.*;
@@ -103,24 +104,30 @@ class HardwareLogin implements HardwareTokens {
     }
 
     @Override public boolean current(HardwarePrincipal proof) {
-        return current(proof, false);
+        try {
+            return trustedUntil(proof).isPresent();
+        } catch (StatusUnavailable unavailable) {
+            return false;
+        }
     }
 
     @Override public boolean currentForIntrospection(HardwarePrincipal proof) {
-        return current(proof, true);
+        return trustedUntil(proof).isPresent();
     }
 
-    private boolean current(HardwarePrincipal proof, boolean propagateOutage) {
+    private static final class StatusUnavailable extends IllegalStateException {}
+
+    @Override public Optional<Instant> trustedUntil(HardwarePrincipal proof) {
         try {
             var bound = tx.execute(status -> bound(store.key(proof.authenticatorId())));
-            if (bound.registration().userId() != proof.userId()) return false;
+            if (bound.registration().userId() != proof.userId()) return Optional.empty();
             var leaf = inspect(bound);
             var deadline = status(bound, leaf);
-            return now().isBefore(deadline) && now().isBefore(leaf.expires());
+            var limit = deadline.isBefore(leaf.expires()) ? deadline : leaf.expires();
+            return Optional.of(limit).filter(now()::isBefore);
         } catch (HardwareDenial rejected) {
-            if (propagateOutage && rejected.reason() == STATUS_UNAVAILABLE)
-                throw new IllegalStateException("Certificate status unavailable");
-            return false;
+            if (rejected.reason() == STATUS_UNAVAILABLE) throw new StatusUnavailable();
+            return Optional.empty();
         }
     }
 

@@ -18,9 +18,27 @@ class ConsentPolicyTest {
     private final Terms both = policy.terms(mobile, Set.of(read, other));
 
     private ClientPolicy client(ClientCategory category) {
+        return client(category, null);
+    }
+
+    private ClientPolicy client(ClientCategory category, ClientPolicy.RefreshPolicy limits) {
         return new ClientPolicy(registration, "app", category, "api", null, 2, Set.of(), Set.of(read, other, write),
                 false, true, "App", Map.of(read, new ClientPolicy.Scope(1, "Read balance"),
-                        other, new ClientPolicy.Scope(1, "Read history"), write, new ClientPolicy.Scope(1, "Transfer")));
+                        other, new ClientPolicy.Scope(1, "Read history"), write, new ClientPolicy.Scope(1, "Transfer")), limits);
+    }
+
+    @Test void renewalNoticeFixesBothLimitsAndCannotBeRemembered() {
+        var scope = Set.of(read);
+        var limits = new ClientPolicy.RefreshPolicy(900, 3600);
+        var panel = client(SOKAN, limits);
+        assertThat(policy.terms(panel, scope).notice()).isEqualTo("renewal-v1");
+        assertThat(policy.remember(panel, scope)).isFalse();
+        assertThat(policy.terms(client(SOKAN), scope).notice()).isEqualTo("delegation-v1");
+        assertThatThrownBy(() -> policy.terms(client(FIRST_PARTY_MOBILE, limits), scope)).isInstanceOf(Stale.class);
+        assertThatThrownBy(() -> policy.terms(client(SOKAN, new ClientPolicy.RefreshPolicy(600, 3600)), scope))
+                .isInstanceOf(Stale.class);
+        assertThatThrownBy(() -> policy.terms(client(SOKAN, new ClientPolicy.RefreshPolicy(900, 1800)), scope))
+                .isInstanceOf(Stale.class);
     }
 
     private Snapshot last(boolean reusable) {

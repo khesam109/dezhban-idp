@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 final class AuthorizationFixture {
     static final String CALLBACK = "https://app.example.org/callback";
     private final UUID id = UUID.randomUUID();
-    final String client = "app-" + id;
+    final String client;
     final String scope = "fixture." + id;
     private final String role = "R_" + id.toString().replace("-", "").toUpperCase(Locale.ROOT);
     private final ClientPublisher operator;
@@ -30,6 +30,11 @@ final class AuthorizationFixture {
     }
 
     AuthorizationFixture(JdbcTemplate audit, long user, ClientCategory category, String secret) throws IOException {
+        this(audit, user, category, secret, null);
+    }
+
+    AuthorizationFixture(JdbcTemplate audit, long user, ClientCategory category, String secret, String clientId) throws IOException {
+        client = clientId == null ? "app-" + id : clientId;
         this.category = category;
         operator = new ClientPublisher(audit.getDataSource(), Clock.systemUTC());
         owner = new NamedParameterJdbcTemplate(audit);
@@ -58,6 +63,21 @@ final class AuthorizationFixture {
         owner.update(sql("oracle/grants/review-scope"), Map.of("scope", scope));
         operator.publish(new ClientPublisher.Publication(id, 1, client, "Lab", category, "urn:test:api",
                 "none", null, null, true, 90, 300, "self-contained", Set.of(CALLBACK), Set.of(scope)));
+    }
+
+    void renewable(String secret) throws IOException {
+        // The independent banking API recognizes this fixed scope. Reuse the same synthetic
+        // permission across PDB reruns, with a unique role and test user per execution.
+        var params = Map.of("scope", "accounts.read", "roleCode", role, "permission", "P_RENEWAL_LAB");
+        for (String file : List.of("permission", "scope", "link-scope"))
+            owner.update(sql("oracle/refresh/" + file), params);
+        owner.update(sql("oracle/access/link-role"), params);
+        owner.update(sql("oracle/grants/review-scope"), Map.of("scope", scope));
+        var hash = "{bcrypt}" + new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12).encode(secret);
+        operator.publishRefresh(new ClientPublisher.Publication(id, 1, client, "Lab", category, "urn:test:api",
+                "client_secret_basic", hash, java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).plusDays(1),
+                true, 90, 300, "self-contained", Set.of(CALLBACK), Set.of(scope, "accounts.read")),
+                com.khesam.clients.security.RenewalPilot.LIMITS);
     }
 
     private void confidential(String secret) {

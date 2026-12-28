@@ -4,6 +4,7 @@ import com.khesam.access.api.AccessPolicy;
 import com.khesam.authentication.api.*;
 import com.khesam.clients.api.*;
 import com.khesam.grants.api.TokenLifecycle;
+import com.khesam.grants.api.RefreshStore;
 import com.khesam.identity.api.Accounts;
 import com.khesam.server.security.authorization.*;
 import org.springframework.beans.factory.ObjectProvider;
@@ -76,7 +77,7 @@ class LifecycleConfiguration {
     @ConditionalOnProperty(name = "dezhban.lifecycle.client-revocation", havingValue = "true")
     SecurityFilterChain clientRevocation(HttpSecurity http, AuthorizationServerSettings settings, Clock clock,
             RegisteredClientRepository clients, OAuth2AuthorizationService grants, AccessTokenVerifier verifier,
-            TokenLifecycle tokens, @Value("${dezhban.lifecycle.revocations-per-minute:60}") int limit) throws Exception {
+            TokenLifecycle tokens, RefreshStore refresh, @Value("${dezhban.lifecycle.revocations-per-minute:60}") int limit) throws Exception {
         var path = settings.getTokenRevocationEndpoint();
         var admission = new LifecycleAdmissionFilter(AuthorizationRequestPolicy.issuer(settings.getIssuer()), path,
                 clock, limit, limit);
@@ -93,7 +94,7 @@ class LifecycleConfiguration {
                         }).errorResponseHandler(LifecycleAdmissionFilter::failure))
                         .tokenRevocationEndpoint(e -> e.authenticationProviders(list -> {
                             list.clear();
-                            list.add(new ClientRevocationProvider(verifier, tokens, admission));
+                            list.add(new ClientRevocationProvider(verifier, tokens, refresh, admission));
                         }).errorResponseHandler(LifecycleAdmissionFilter::failure)))
                 .build();
     }

@@ -5,6 +5,9 @@ import com.nimbusds.jwt.SignedJWT;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.net.URI;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.ConnectException;
 import java.net.URLDecoder;
 import java.net.http.*;
 import java.nio.file.Path;
@@ -35,6 +38,36 @@ abstract class HttpsCodeLab extends HttpsBrowserLab {
     Map<String, Object> signing() {
         return Map.of("server.ssl.key-store-password", secret, "dezhban.authorization.signing-password", secret,
                 "dezhban.authorization.key-id", "jwt-test", "dezhban.authorization.signing-store", temp.resolve("signing.p12").toString());
+    }
+
+    static int freePort() throws Exception {
+        try (var socket = new ServerSocket(0)) { return socket.getLocalPort(); }
+    }
+
+    Process startLab(int port, String credential, String audience, String apiId) throws Exception {
+        Path jar = Path.of(System.getProperty("banking.lab.jar"));
+        assertThat(jar).isAbsolute().isRegularFile();
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-jar", jar.toString(), "--server.port=" + port, "--server.ssl.key-store=" + temp.resolve("https.p12").toUri(),
+                "--spring.ssl.bundle.jks.dezhban.truststore.location=" + temp.resolve("https.p12").toUri(),
+                "--spring.ssl.bundle.jks.dezhban.truststore.type=PKCS12",
+                "--banking.issuer=" + base, "--banking.audience=" + audience, "--banking.id=" + apiId);
+        // The child has no access to credentials from the parent's environment.
+        process.environment().clear();
+        process.environment().put("SERVER_SSL_KEYSTOREPASSWORD", secret);
+        process.environment().put("SPRING_SSL_BUNDLE_JKS_DEZHBAN_TRUSTSTORE_PASSWORD", secret);
+        process.environment().put("BANKING_SECRET", credential);
+        return process.directory(temp.toFile()).redirectErrorStream(true)
+                .redirectOutput(temp.resolve("lab.log").toFile()).start();
+    }
+
+    void ready(int port, Process process) throws Exception {
+        var deadline = Instant.now().plusSeconds(40);
+        while (process.isAlive() && Instant.now().isBefore(deadline)) {
+            try (var socket = new Socket("127.0.0.1", port)) { return; }
+            catch (ConnectException starting) { Thread.sleep(100); }
+        }
+        throw new AssertionError("Banking API failed to start");
     }
 
     String code(HttpResponse<String> response) {
@@ -78,9 +111,14 @@ abstract class HttpsCodeLab extends HttpsBrowserLab {
     }
 
     String verify(HttpResponse<String> response, String clientId, String scope, UUID subject) throws Exception {
+        return verify(response, clientId, scope, subject, false);
+    }
+
+    String verify(HttpResponse<String> response, String clientId, String scope, UUID subject, boolean renewable) throws Exception {
         assertThat(response.statusCode()).as("token response").isEqualTo(200);
         var result = new JsonMapper().readTree(response.body());
-        assertThat(result.has("refresh_token") || result.has("id_token")).isFalse();
+        assertThat(result.has("refresh_token")).isEqualTo(renewable);
+        assertThat(result.has("id_token")).isFalse();
         assertThat(result.get("token_type").asString()).isEqualToIgnoringCase("bearer");
         var jwt = SignedJWT.parse(result.get("access_token").asString());
         assertThat(jwt.getHeader().getAlgorithm().getName()).isEqualTo("RS256");

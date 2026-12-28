@@ -1,6 +1,7 @@
 package com.khesam.authentication.api;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 /** The HTTP adapter constructs the context and binding independently of the signed response. */
@@ -17,4 +18,7 @@ public interface HardwareTokens {
     boolean current(HardwarePrincipal proof);
     /** Distinguish an unavailable status service from a definitive denial during introspection. */
     boolean currentForIntrospection(HardwarePrincipal proof);
+
+    /** A renewal must recheck this exclusive deadline after any Oracle lock wait. */
+    Optional<Instant> trustedUntil(HardwarePrincipal proof);
 }
