@@ -14,7 +14,12 @@ final class ProtocolAuthorization implements OAuth2AuthorizationService {
     ProtocolAuthorization(OAuth2Authorization source) { this.source = source; }
 
     @Override public OAuth2Authorization findByToken(String token, OAuth2TokenType type) {
-        if (source == null || type == null || !"code".equals(type.getValue())) return null;
+        if (source == null || type == null) return null;
+        if (OAuth2TokenType.REFRESH_TOKEN.equals(type)) {
+            var refresh = source.getRefreshToken();
+            return refresh != null && refresh.getToken().getTokenValue().equals(token) ? source : null;
+        }
+        if (!"code".equals(type.getValue()) || source.getToken(OAuth2AuthorizationCode.class) == null) return null;
         return source.getToken(OAuth2AuthorizationCode.class).getToken().getTokenValue().equals(token) ? source : null;
     }
 

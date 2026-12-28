@@ -111,13 +111,18 @@ class OracleRefreshIT extends HttpsBrowserLab {
         return new Fixture(client, grants.find(code).orElseThrow().grant(), code, new Owner(policy.id(), 2));
     }
 
+    // Persistence fixtures stand in for the live status service exercised by OracleHardwareIT.
+    private RefreshStore.Successor next() {
+        return new RefreshStore.Successor(Instant.now().plusSeconds(30));
+    }
+
     private Access jwt() {
         var now = Instant.now().truncatedTo(SECONDS);
         return new Access(randomUUID(), "test", now, now.plusSeconds(120));
     }
 
     private RefreshStore.Issued open(Fixture f, Access access) {
-        return refresh.open(f.owner, f.grant, f.code, access, eligibility).orElseThrow();
+        return refresh.open(f.owner, f.grant, f.code, access, next(), eligibility).orElseThrow();
     }
 
     private Map<String, Object> state(Fixture f) throws Exception {
@@ -128,33 +133,35 @@ class OracleRefreshIT extends HttpsBrowserLab {
         var f = fixture();
         var a0 = jwt();
         assertThat(grants.redeem(f.grant.id(), f.code, a0)).isFalse();
+        var expired = new RefreshStore.Successor(Instant.now().minusSeconds(1));
+        assertThat(refresh.open(f.owner, f.grant, f.code, a0, expired, eligibility)).isEmpty();
         var r0 = open(f, a0);
         assertThat(r0.generation()).isZero();
         assertThat(r0.secret()).matches("[A-Za-z0-9_-]{43}");
         assertThat(r0.toString()).doesNotContain(r0.secret());
         var a1 = jwt();
-        var r1 = refresh.rotate(f.owner, r0.secret(), a1, eligibility).orElseThrow();
+        var r1 = refresh.rotate(f.owner, r0.secret(), a1, next(), eligibility).orElseThrow();
         assertThat(r1.generation()).isOne();
         assertThat(r1.secret()).isNotEqualTo(r0.secret());
-        var r2 = refresh.rotate(f.owner, r1.secret(), jwt(), eligibility).orElseThrow();
+        var r2 = refresh.rotate(f.owner, r1.secret(), jwt(), next(), eligibility).orElseThrow();
         assertThat(tokens.find(a0.jti()).orElseThrow().familyValid()).isTrue();
         assertThat(refresh.find(f.owner, r0.secret()).orElseThrow().spent()).isTrue();
         audit.update(sql("refresh/expire-spent"), f.grant.id().toString());
-        assertThat(refresh.rotate(f.owner, r0.secret(), null, eligibility)).isEmpty();
+        assertThat(refresh.rotate(f.owner, r0.secret(), null, next(), eligibility)).isEmpty();
         assertThat(state(f)).containsEntry("REVOCATION_REASON", "REFRESH_REUSE");
         assertThat(tokens.find(a0.jti()).orElseThrow().familyValid()).isFalse();
         assertThat(tokens.find(a1.jti()).orElseThrow().familyValid()).isFalse();
-        assertThat(refresh.rotate(f.owner, r2.secret(), jwt(), eligibility)).isEmpty();
+        assertThat(refresh.rotate(f.owner, r2.secret(), jwt(), next(), eligibility)).isEmpty();
     }
 
     @Test void duplicateJtiRollsBackSpendAndNextDigest() throws Exception {
         var f = fixture();
         var a0 = jwt();
         var r0 = open(f, a0);
-        assertThatThrownBy(() -> refresh.rotate(f.owner, r0.secret(), a0, eligibility))
+        assertThatThrownBy(() -> refresh.rotate(f.owner, r0.secret(), a0, next(), eligibility))
                 .isInstanceOf(DataAccessException.class).hasStackTraceContaining("ORA-00001");
         assertThat(refresh.find(f.owner, r0.secret()).orElseThrow().spent()).isFalse();
-        assertThat(refresh.rotate(f.owner, r0.secret(), jwt(), eligibility).orElseThrow().generation()).isOne();
+        assertThat(refresh.rotate(f.owner, r0.secret(), jwt(), next(), eligibility).orElseThrow().generation()).isOne();
     }
 
     @Test void concurrentPresentationCommitsOneSuccessorThenClosesIt() throws Exception {
@@ -164,7 +171,7 @@ class OracleRefreshIT extends HttpsBrowserLab {
         try (var pool = Executors.newFixedThreadPool(2)) {
             Callable<Optional<RefreshStore.Issued>> request = () -> {
                 barrier.await(10, TimeUnit.SECONDS);
-                return refresh.rotate(f.owner, r0.secret(), jwt(), eligibility);
+                return refresh.rotate(f.owner, r0.secret(), jwt(), next(), eligibility);
             };
             var first = pool.submit(request);
             var second = pool.submit(request);
@@ -184,20 +191,20 @@ class OracleRefreshIT extends HttpsBrowserLab {
         var a0 = jwt();
         var a1 = jwt();
         var r0 = open(f, a0);
-        var r1 = refresh.rotate(f.owner, r0.secret(), a1, eligibility).orElseThrow();
+        var r1 = refresh.rotate(f.owner, r0.secret(), a1, next(), eligibility).orElseThrow();
         var independent = open(other, jwt());
         refresh.revoke(other.owner, r1.secret());
-        assertThat(refresh.rotate(other.owner, r0.secret(), jwt(), eligibility)).isEmpty();
+        assertThat(refresh.rotate(other.owner, r0.secret(), jwt(), next(), eligibility)).isEmpty();
         assertThat(refresh.find(other.owner, r1.secret())).isEmpty();
         tokens.revoke(tokens.find(a0.jti()).orElseThrow(), f.owner.registration(), f.owner.revision());
         assertThat(tokens.find(a0.jti())).isEmpty();
         assertThat(tokens.find(a1.jti()).orElseThrow().familyValid()).isTrue();
-        var r2 = refresh.rotate(f.owner, r1.secret(), jwt(), eligibility).orElseThrow();
+        var r2 = refresh.rotate(f.owner, r1.secret(), jwt(), next(), eligibility).orElseThrow();
         refresh.revoke(f.owner, r2.secret());
         refresh.revoke(f.owner, r2.secret());
         assertThat(state(f)).containsEntry("REVOCATION_REASON", "CLIENT_REQUEST");
         assertThat(tokens.find(a1.jti()).orElseThrow().familyValid()).isFalse();
-        assertThat(refresh.rotate(other.owner, independent.secret(), jwt(), eligibility)).isPresent();
+        assertThat(refresh.rotate(other.owner, independent.secret(), jwt(), next(), eligibility)).isPresent();
     }
 
     @Test void operatorRacingRotationAlwaysLeavesAClosedFamily() throws Exception {
@@ -211,7 +218,7 @@ class OracleRefreshIT extends HttpsBrowserLab {
         try (var pool = Executors.newFixedThreadPool(2)) {
             var rotate = pool.submit(() -> {
                 barrier.await(10, TimeUnit.SECONDS);
-                return refresh.rotate(f.owner, r0.secret(), jwt(), eligibility);
+                return refresh.rotate(f.owner, r0.secret(), jwt(), next(), eligibility);
             });
             barrier.await(10, TimeUnit.SECONDS);
             assertThat(operator.revoke(f.grant.id(), request, reason)).isEqualTo(GrantRevoker.Result.REVOKED);
@@ -226,7 +233,7 @@ class OracleRefreshIT extends HttpsBrowserLab {
         var f = fixture();
         var r0 = open(f, jwt());
         grants.replay(f.grant.id(), randomUUID().toString());
-        var r1 = refresh.rotate(f.owner, r0.secret(), jwt(), eligibility).orElseThrow();
+        var r1 = refresh.rotate(f.owner, r0.secret(), jwt(), next(), eligibility).orElseThrow();
         grants.replay(f.grant.id(), f.code);
         assertThat(refresh.find(f.owner, r1.secret())).isEmpty();
         assertThat(state(f)).containsEntry("REVOCATION_REASON", "CODE_REUSE");
@@ -234,16 +241,16 @@ class OracleRefreshIT extends HttpsBrowserLab {
 
     @Test void absoluteLimitUsesOriginalAuthenticationAndIdleExpiryIsExclusive() throws Exception {
         var f = fixture(3540, null);
-        assertThat(refresh.open(f.owner, f.grant, f.code, jwt(), eligibility)).isEmpty();
+        assertThat(refresh.open(f.owner, f.grant, f.code, jwt(), next(), eligibility)).isEmpty();
         var now = jwt();
         var deadline = f.grant.proof().authenticatedAt().plusSeconds(3600);
         var r0 = open(f, new Access(now.jti(), now.keyId(), now.issued(), deadline));
         assertThat(r0.expiresAt()).isEqualTo(deadline);
-        assertThat(refresh.rotate(f.owner, r0.secret(), jwt(), eligibility)).isEmpty();
+        assertThat(refresh.rotate(f.owner, r0.secret(), jwt(), next(), eligibility)).isEmpty();
         var current = fixture();
         var live = open(current, jwt());
         audit.update(sql("refresh/expire-idle"), current.grant.id().toString());
-        assertThat(refresh.rotate(current.owner, live.secret(), jwt(), eligibility)).isEmpty();
+        assertThat(refresh.rotate(current.owner, live.secret(), jwt(), next(), eligibility)).isEmpty();
         assertThat(refresh.find(current.owner, live.secret()).orElseThrow().spent()).isFalse();
     }
 
@@ -251,23 +258,23 @@ class OracleRefreshIT extends HttpsBrowserLab {
         var f = fixture();
         var r0 = open(f, jwt());
         f.client.loseRole();
-        assertThat(refresh.rotate(f.owner, r0.secret(), jwt(), eligibility)).isEmpty();
+        assertThat(refresh.rotate(f.owner, r0.secret(), jwt(), next(), eligibility)).isEmpty();
         assertThat(refresh.find(f.owner, r0.secret()).orElseThrow().spent()).isFalse();
         var stale = fixture();
         var token = open(stale, jwt());
         publish(stale.client, false);
-        assertThat(refresh.rotate(stale.owner, token.secret(), jwt(), eligibility)).isEmpty();
+        assertThat(refresh.rotate(stale.owner, token.secret(), jwt(), next(), eligibility)).isEmpty();
         var revised = new Owner(stale.owner.registration(), 3);
-        assertThat(refresh.rotate(revised, token.secret(), jwt(), eligibility)).isEmpty();
+        assertThat(refresh.rotate(revised, token.secret(), jwt(), next(), eligibility)).isEmpty();
         var revoked = fixture();
         var last = open(revoked, jwt());
         audit.update(sql("refresh/revoke-factor"), revoked.grant.proof().authenticator());
-        assertThat(refresh.rotate(revoked.owner, last.secret(), jwt(), eligibility)).isEmpty();
+        assertThat(refresh.rotate(revoked.owner, last.secret(), jwt(), next(), eligibility)).isEmpty();
     }
 
     @Test void requiresRenewalNoticeAndShowsOutstandingRightsBetweenJwts() throws Exception {
         var old = fixture(10, "delegation-v1");
-        assertThat(refresh.open(old.owner, old.grant, old.code, jwt(), eligibility)).isEmpty();
+        assertThat(refresh.open(old.owner, old.grant, old.code, jwt(), next(), eligibility)).isEmpty();
         var f = fixture(10, "renewal-v1");
         var r0 = open(f, jwt());
         audit.update(sql("refresh/age-access"), f.grant.id().toString());
@@ -276,10 +283,10 @@ class OracleRefreshIT extends HttpsBrowserLab {
         assertThat(relationship.outstanding()).isEqualTo(f.grant.scopes());
         assertThat(relationship.renewalUntil()).isEqualTo(r0.expiresAt());
         var a1 = jwt();
-        var r1 = refresh.rotate(f.owner, r0.secret(), a1, eligibility).orElseThrow();
+        var r1 = refresh.rotate(f.owner, r0.secret(), a1, next(), eligibility).orElseThrow();
         consent.disconnect(relationship.pair(), proof.attempt(), relationship.latest().version(), "renewal-v1");
         assertThat(tokens.find(a1.jti()).orElseThrow().consentValid()).isFalse();
-        assertThat(refresh.rotate(f.owner, r1.secret(), jwt(), eligibility)).isEmpty();
+        assertThat(refresh.rotate(f.owner, r1.secret(), jwt(), next(), eligibility)).isEmpty();
     }
 
     @Test void privilegesAndRollbackGuardProtectRetainedEvidence() throws Exception {
@@ -299,7 +306,7 @@ class OracleRefreshIT extends HttpsBrowserLab {
     @Test void maintenanceKeepsRenewableChainsAndPurgesExpiredChildrenInOrder() throws Exception {
         var f = fixture();
         var r0 = open(f, jwt());
-        assertThat(refresh.rotate(f.owner, r0.secret(), jwt(), eligibility)).isPresent();
+        assertThat(refresh.rotate(f.owner, r0.secret(), jwt(), next(), eligibility)).isPresent();
         String id = f.grant.id().toString();
         var script = Files.readString(Path.of("..", "db", "oracle", "phase-12-expired-grants.sql"));
         var block = script.substring(script.indexOf("BEGIN"), script.indexOf("\n/"));
@@ -339,7 +346,7 @@ class OracleRefreshIT extends HttpsBrowserLab {
                 var started = new CountDownLatch(1);
                 var pending = pool.submit(() -> {
                     started.countDown();
-                    return refresh.rotate(f.owner, r0.secret(), jwt(), eligibility);
+                    return refresh.rotate(f.owner, r0.secret(), jwt(), next(), eligibility);
                 });
                 assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
                 assertThatThrownBy(() -> pending.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);

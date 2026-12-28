@@ -1,6 +1,7 @@
 package com.khesam.server.security.authorization;
 
 import com.khesam.clients.api.*;
+import com.khesam.clients.security.RenewalPilot;
 import com.khesam.grants.api.ConsentStore.*;
 import java.util.*;
 
@@ -21,7 +22,11 @@ final class ConsentPolicy {
             if (item == null) throw new Stale();
             items.put(code, new Scope(item.version(), item.description()));
         }
-        return new Terms(client.version(), client.name(), client.audience(), NOTICE, items);
+        // The notice is immutable evidence of both durations even if the registration is later replaced.
+        if (client.refresh() != null && (client.category() != ClientCategory.SOKAN
+                || !RenewalPilot.LIMITS.equals(client.refresh()))) throw new Stale();
+        return new Terms(client.version(), client.name(), client.audience(),
+                client.refresh() == null ? NOTICE : RenewalPilot.NOTICE, items);
     }
 
     boolean remember(ClientPolicy client, Set<String> requested) {

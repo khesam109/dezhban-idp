@@ -12,6 +12,7 @@ import org.springframework.security.oauth2.server.authorization.settings.TokenSe
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.Optional;
 
 /** Protocol view only. Dezhban's account, audience and scope rules still apply before issuance. */
 @Component
@@ -20,20 +21,25 @@ public final class DezhbanRegisteredClients implements RegisteredClientRepositor
     public static final String REVISION = "dezhban.registration.version";
     public static final String CATEGORY = "dezhban.registration.category";
 
+    public static final String RENEWING = "dezhban.registration.renewing";
+    private final Optional<RenewalPilot> pilot;
     private final OracleClientRegistry registry;
 
-    public DezhbanRegisteredClients(OracleClientRegistry registry) {
+    public DezhbanRegisteredClients(OracleClientRegistry registry, Optional<RenewalPilot> pilot) {
+        this.pilot = pilot;
         this.registry = registry;
     }
 
-    // 16A stores reviewed policy offline. Keep these registrations out of the web
-    // chain until the 16B provider and renewable consent notice are installed.
+    private boolean exposed(Registration row) {
+        return row.refresh() == null || pilot.filter(p -> p.admits(row)).isPresent();
+    }
+
     @Override public RegisteredClient findById(String id) {
-        return registry.byId(id).filter(r -> r.refresh() == null).map(DezhbanRegisteredClients::map).orElse(null);
+        return registry.byId(id).filter(this::exposed).map(this::map).orElse(null);
     }
 
     @Override public RegisteredClient findByClientId(String clientId) {
-        return registry.byClientId(clientId).filter(r -> r.refresh() == null).map(DezhbanRegisteredClients::map).orElse(null);
+        return registry.byClientId(clientId).filter(this::exposed).map(this::map).orElse(null);
     }
 
     @Override public void save(RegisteredClient client) {
@@ -41,19 +47,23 @@ public final class DezhbanRegisteredClients implements RegisteredClientRepositor
         throw new UnsupportedOperationException("The web registry is read-only");
     }
 
-    static RegisteredClient map(Registration row) {
+    private RegisteredClient map(Registration row) {
         boolean machine = row.mode().equals("MACHINE");
         var tokens = TokenSettings.builder()
                 .accessTokenTimeToLive(Duration.ofSeconds(row.tokenSeconds()))
                 .accessTokenFormat(row.format().equals("reference")
                         ? OAuth2TokenFormat.REFERENCE : OAuth2TokenFormat.SELF_CONTAINED);
         if (!machine) tokens.authorizationCodeTimeToLive(Duration.ofSeconds(row.codeSeconds()));
+        if (row.refresh() != null) {
+            tokens.reuseRefreshTokens(false).refreshTokenTimeToLive(Duration.ofSeconds(row.refresh().idleSeconds()));
+        }
         var client = RegisteredClient.withId(row.id().toString())
                 .clientId(row.clientId()).clientName(row.name()).clientIdIssuedAt(row.createdAt())
                 .authorizationGrantTypes(types -> row.grants().forEach(g -> types.add(new AuthorizationGrantType(g))))
                 .redirectUris(values -> values.addAll(row.redirects()))
                 .scopes(values -> values.addAll(row.scopes()))
                 .clientSettings(ClientSettings.builder().requireProofKey(!machine)
+                        .setting(RENEWING, row.refresh() != null && pilot.orElseThrow().issuing())
                         .setting(REVISION, row.version()).setting(CATEGORY, row.category().name())
                         .requireAuthorizationConsent(Boolean.TRUE.equals(row.consent())).build())
                 .tokenSettings(tokens.build());

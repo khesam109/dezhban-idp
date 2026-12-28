@@ -1,6 +1,6 @@
 -- Digest lookup is restricted to the authenticated registration. Spent rows remain
 -- visible even after their own expiry so that a live successor cannot hide reuse.
-SELECT R.GRANT_ID, R.GENERATION, R.CONSUMED_AT, F.ABSOLUTE_EXPIRES_AT
+SELECT R.GRANT_ID, R.GENERATION, R.CONSUMED_AT, R.CREATED_AT, R.EXPIRES_AT, F.ABSOLUTE_EXPIRES_AT
 FROM DEZHBAN.OAUTH_REFRESH_TOKEN R
 JOIN DEZHBAN.OAUTH_REFRESH_FAMILY F ON F.GRANT_ID = R.GRANT_ID
 JOIN DEZHBAN.OAUTH_GRANT G ON G.ID = F.GRANT_ID

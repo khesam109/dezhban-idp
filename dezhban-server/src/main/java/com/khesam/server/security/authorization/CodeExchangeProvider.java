@@ -23,9 +23,11 @@ public final class CodeExchangeProvider implements AuthenticationProvider {
     private final DelegationDecision decision;
     private final JwtGenerator generator;
     private final String keyId;
+    private final RefreshExchangeProvider renewal;
 
     public CodeExchangeProvider(GrantStore store, CodeLookup lookup, DelegationDecision decision,
-                                JwtGenerator generator, String keyId) {
+                                JwtGenerator generator, String keyId, RefreshExchangeProvider renewal) {
+        this.renewal = renewal;
         this.store = store;
         this.lookup = lookup;
         this.decision = decision;
@@ -57,6 +59,10 @@ public final class CodeExchangeProvider implements AuthenticationProvider {
         }
         if (!Long.valueOf(grant.revision()).equals(settings.getSetting(DezhbanRegisteredClients.REVISION))) throw invalid();
         var source = lookup.restore(client, request.getCode(), row);
+        if (client.getAuthorizationGrantTypes().contains(AuthorizationGrantType.REFRESH_TOKEN)) {
+            if (renewal == null) throw invalid();
+            return renewal.open(request, source, grant);
+        }
         var flow = new AuthorizationFlow(grant.registration(), grant.client(), grant.revision(),
                 ClientCategory.valueOf(settings.getSetting(DezhbanRegisteredClients.CATEGORY)),
                 grant.redirect(), grant.scopes(), grant.issued(), grant.expires());

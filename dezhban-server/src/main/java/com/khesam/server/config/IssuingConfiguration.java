@@ -1,6 +1,10 @@
 package com.khesam.server.config;
 
+import com.khesam.authentication.api.HardwareTokens;
 import com.khesam.clients.api.ClientRegistry;
+import com.khesam.clients.security.RenewalPilot;
+import com.khesam.grants.api.RefreshStore;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import com.khesam.grants.api.GrantStore;
 import com.khesam.grants.api.ConsentStore;
 import com.khesam.server.security.authorization.*;
@@ -40,6 +44,16 @@ import java.util.*;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class IssuingConfiguration {
     @Bean
+    @Profile(ConsentService.PROFILE + " & hardware")
+    @ConditionalOnProperty(name = "dezhban.refresh.client-id")
+    RenewalPilot renewalPilot(@Value("${dezhban.refresh.client-id}") String id,
+                              @Value("${dezhban.refresh.issuing:false}") boolean issuing,
+                              @Value("${dezhban.lifecycle.client-revocation:false}") boolean revocation) {
+        if (!revocation) throw new IllegalStateException("Refresh requires client revocation");
+        return new RenewalPilot(id, issuing);
+    }
+
+    @Bean
     CodeIssuer codeIssuer(AuthorizationServerSettings settings, RegisteredClientRepository clients,
                           ClientRegistry registry, GrantStore store, Clock clock, ObjectProvider<NativeFlowService> nativeFlows,
                           ConsentStore consents) {
@@ -50,17 +64,22 @@ class IssuingConfiguration {
     @Order(4)
     SecurityFilterChain tokenExchange(HttpSecurity http, AuthorizationServerSettings settings,
             RegisteredClientRepository clients, GrantStore store, DelegationDecision decision, Clock clock, BrowserPolicy policy,
-            ObjectProvider<NativeFlowService> nativeFlows, SigningMaterial material) throws Exception {
+            ObjectProvider<NativeFlowService> nativeFlows, SigningMaterial material,
+            Optional<RenewalPilot> pilot, ObjectProvider<HardwareTokens> hardware, RefreshStore refresh,
+            RefreshEligibility eligibility) throws Exception {
         var generator = material.generator();
         var kid = material.kid();
         var lookup = new CodeLookup(store, clients, settings.getIssuer() + settings.getAuthorizationEndpoint());
-        var exchange = new CodeExchangeProvider(store, lookup, decision, generator, kid);
+        var renewal = pilot.filter(RenewalPilot::issuing)
+                .map(p -> new RefreshExchangeProvider(refresh, eligibility, hardware.getObject(), generator, kid, clock))
+                .orElse(null);
+        var exchange = new CodeExchangeProvider(store, lookup, decision, generator, kid, renewal);
         var basic = new ClientSecretAuthenticationProvider(clients, lookup);
         // Operator-managed bcrypt cost 12. Password migration and auto-upgrade belong only to end users.
         basic.setPasswordEncoder(new DelegatingPasswordEncoder("bcrypt", Map.of("bcrypt", new BCryptPasswordEncoder(12))));
         var flows = nativeFlows.getIfAvailable();
         boolean enabled = flows != null && flows.available();
-        var admission = new TokenAdmissionFilter(AuthorizationRequestPolicy.issuer(settings.getIssuer()), clock, policy, enabled);
+        var admission = new TokenAdmissionFilter(AuthorizationRequestPolicy.issuer(settings.getIssuer()), clock, policy, enabled, renewal != null);
         return http.securityMatcher(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/oauth2/token"))
                 .oauth2AuthorizationServer(server -> server.authorizationServerSettings(settings)
                         .registeredClientRepository(clients).authorizationService(lookup).tokenGenerator(generator)
@@ -78,11 +97,13 @@ class IssuingConfiguration {
                         .tokenEndpoint(t -> t.accessTokenRequestConverters(list -> {
                             list.clear();
                             if (enabled) list.add(new NativeGrantConverter());
+                            if (renewal != null) list.add(new OAuth2RefreshTokenAuthenticationConverter());
                             list.add(new OAuth2AuthorizationCodeAuthenticationConverter());
                         }).authenticationProviders(list -> {
                             // No fallback to a grant provider without the Oracle one-use guard.
                             list.clear();
                             if (enabled) list.add(new NativeGrantAuthenticationProvider(flows, generator, kid));
+                            if (renewal != null) list.add(renewal);
                             list.add(exchange);
                         }).errorResponseHandler(TokenAdmissionFilter::failure)))
                 .sessionManagement(m -> m.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -121,6 +142,13 @@ class IssuingConfiguration {
             generator.setJwtCustomizer(context -> {
                 // Refuse to mint a JWT that outlives the configured signing certificate.
                 var expires = context.getClaims().build().getExpiresAt();
+                // Bound the signed exp itself. Shortening only the Oracle row would leave
+                // offline verifiers accepting a credential past the original hardware ceiling.
+                java.time.Instant ceiling = context.getAuthorization().getAttribute(RefreshExchangeProvider.CEILING);
+                if (ceiling != null && expires != null && expires.isAfter(ceiling)) {
+                    expires = ceiling;
+                    context.getClaims().expiresAt(ceiling);
+                }
                 if (expires == null || expires.isAfter(certificate.getNotAfter().toInstant())) {
                     throw new IllegalStateException("Signing certificate renewal required");
                 }

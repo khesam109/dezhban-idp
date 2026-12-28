@@ -44,6 +44,9 @@ public final class CodeIssuer implements AuthorizationServerContext {
     @Override public AuthorizationServerSettings getAuthorizationServerSettings() { return settings; }
 
     static boolean supported(RegisteredClient client, String redirect) {
+        // During drain the registration stays visible to the authenticated revocation endpoint.
+        if (client.getAuthorizationGrantTypes().contains(org.springframework.security.oauth2.core.AuthorizationGrantType.REFRESH_TOKEN)
+                && !Boolean.TRUE.equals(client.getClientSettings().getSetting(DezhbanRegisteredClients.RENEWING))) return false;
         var tokens = client.getTokenSettings();
         if (!OAuth2TokenFormat.SELF_CONTAINED.equals(tokens.getAccessTokenFormat())
                 || tokens.getAccessTokenTimeToLive().compareTo(Duration.ofMinutes(5)) > 0

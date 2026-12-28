@@ -9,7 +9,6 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.*;
 
 import java.io.IOException;
-import java.security.SecureRandom;
 import java.sql.Types;
 import java.time.*;
 import java.util.*;
@@ -19,7 +18,6 @@ import static org.springframework.transaction.annotation.Propagation.REQUIRES_NE
 
 @Repository
 public class OracleRefreshStore implements RefreshStore {
-    private static final SecureRandom RANDOM = new SecureRandom();
     private final NamedParameterJdbcTemplate jdbc;
     private final String sqlFind = sql("find"), resolve = sql("refresh/resolve"), grant = sql("refresh/grant"),
             lockCode = sql("lifecycle/lock-code"), lockPair = sql("consent/lock-grant"),
@@ -32,7 +30,7 @@ public class OracleRefreshStore implements RefreshStore {
         this.jdbc = jdbc;
     }
 
-    private record Token(UUID id, int generation, boolean spent, Instant deadline) {}
+    private record Token(UUID id, int generation, boolean spent, Instant issued, Instant expires, Instant deadline) {}
     private record Current(long version, int generation) {}
     private record Window(Instant now, Instant deadline, int idleSeconds) {}
 
@@ -44,6 +42,8 @@ public class OracleRefreshStore implements RefreshStore {
     private Optional<Token> token(MapSqlParameterSource p) {
         return jdbc.query(resolve, p, (rs, i) -> new Token(UUID.fromString(rs.getString("GRANT_ID")),
                 rs.getInt("GENERATION"), rs.getObject("CONSUMED_AT") != null,
+                rs.getObject("CREATED_AT", OffsetDateTime.class).toInstant(),
+                rs.getObject("EXPIRES_AT", OffsetDateTime.class).toInstant(),
                 rs.getObject("ABSOLUTE_EXPIRES_AT", OffsetDateTime.class).toInstant())).stream().findFirst();
     }
 
@@ -54,14 +54,15 @@ public class OracleRefreshStore implements RefreshStore {
     @Override public Optional<Presentation> find(Owner caller, String secret) {
         var p = owner(caller).addValue("digest", digest(secret));
         return token(p).flatMap(row -> original(p.addValue("id", row.id().toString()))
-                .map(g -> new Presentation(g, row.deadline(), row.spent())));
+                .map(g -> new Presentation(g, row.issued(), row.expires(), row.deadline(), row.spent())));
     }
 
-    private Optional<Window> window(MapSqlParameterSource p, Grant source, Access candidate, LocalCheck check) {
-        if (candidate == null || !candidate.expires().isAfter(candidate.issued())
+    private Optional<Window> window(MapSqlParameterSource p, Grant source, Access candidate, Successor next, LocalCheck check) {
+        if (candidate == null || next == null || !candidate.expires().isAfter(candidate.issued())
                 || candidate.issued().getNano() != 0 || candidate.expires().getNano() != 0
                 || !check.permits(source)) return Optional.empty();
-        p.addValue("issued", utc(candidate.issued())).addValue("expires", utc(candidate.expires()))
+        p.addValue("trustedUntil", utc(next.trustedUntil()))
+                .addValue("issued", utc(candidate.issued())).addValue("expires", utc(candidate.expires()))
                 .addValue("jti", candidate.jti().toString()).addValue("kid", candidate.keyId());
         // Use the database clock after waiting and revalidating. A prior browser session
         // or a rotation can never move the absolute deadline anchored to authentication.
@@ -72,7 +73,7 @@ public class OracleRefreshStore implements RefreshStore {
     }
 
     @Override @Transactional(propagation = REQUIRES_NEW, timeout = 8)
-    public Optional<Issued> open(Owner caller, Grant source, String code, Access candidate, LocalCheck check) {
+    public Optional<Issued> open(Owner caller, Grant source, String code, Access candidate, Successor next, LocalCheck check) {
         if (!source.registration().equals(caller.registration()) || source.revision() != caller.revision())
             return Optional.empty();
         var p = owner(caller).addValue("id", source.id().toString()).addValue("digest", digest(code))
@@ -86,9 +87,9 @@ public class OracleRefreshStore implements RefreshStore {
             jdbc.update(replay, p);
             return Optional.empty();
         }
-        var allowed = window(p, source, candidate, check);
+        var allowed = window(p, source, candidate, next, check);
         if (allowed.isEmpty() || jdbc.update(consume, p) != 1) return Optional.empty();
-        return Optional.of(issue(p, allowed.get(), 0));
+        return Optional.of(issue(p, allowed.get(), next, 0));
     }
 
     private Optional<Token> locked(MapSqlParameterSource p) {
@@ -103,7 +104,7 @@ public class OracleRefreshStore implements RefreshStore {
     }
 
     @Override @Transactional(propagation = REQUIRES_NEW, timeout = 8)
-    public Optional<Issued> rotate(Owner caller, String secret, Access candidate, LocalCheck check) {
+    public Optional<Issued> rotate(Owner caller, String secret, Access candidate, Successor next, LocalCheck check) {
         var p = owner(caller).addValue("digest", digest(secret));
         var presented = locked(p);
         if (presented.isEmpty()) return Optional.empty();
@@ -121,21 +122,19 @@ public class OracleRefreshStore implements RefreshStore {
         }
         if (row.spent() || generation != head.generation() || generation == Integer.MAX_VALUE)
             return Optional.empty();
-        var allowed = original(p).flatMap(g -> window(p, g, candidate, check));
+        var allowed = original(p).flatMap(g -> window(p, g, candidate, next, check));
         if (allowed.isEmpty() || !allowed.get().deadline().equals(row.deadline())) return Optional.empty();
         p.addValue("version", head.version()).addValue("generation", generation)
                 .addValue("now", utc(allowed.get().now()));
         if (jdbc.update(spend, p) != 1) return Optional.empty();
         // No normal failure returns after spending. Roll back all four writes together.
-        return Optional.of(issue(p, allowed.get(), generation + 1));
+        return Optional.of(issue(p, allowed.get(), next, generation + 1));
     }
 
-    private Issued issue(MapSqlParameterSource p, Window window, int generation) {
+    private Issued issue(MapSqlParameterSource p, Window window, Successor next, int generation) {
         var expires = window.now().plusSeconds(window.idleSeconds());
         if (expires.isAfter(window.deadline())) expires = window.deadline();
-        byte[] entropy = new byte[32];
-        RANDOM.nextBytes(entropy);
-        String secret = Base64.getUrlEncoder().withoutPadding().encodeToString(entropy);
+        String secret = next.secret();
         p.addValue("now", utc(window.now())).addValue("idle", window.idleSeconds())
                 .addValue("deadline", utc(window.deadline())).addValue("next", generation)
                 .addValue("nextDigest", digest(secret)).addValue("refreshExpires", utc(expires));

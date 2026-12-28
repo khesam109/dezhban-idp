@@ -33,6 +33,10 @@ class TokenAdmissionTest {
     }
 
     private int send(MockHttpServletRequest request) throws Exception {
+        return send(admission, request);
+    }
+
+    private int send(TokenAdmissionFilter admission, MockHttpServletRequest request) throws Exception {
         var response = new MockHttpServletResponse();
         admission.doFilter(request, response, (req, res) -> response.setStatus(204));
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
@@ -61,6 +65,43 @@ class TokenAdmissionTest {
             assertThat(send(changed)).isEqualTo(400);
         }
         assertThat(send(request())).isEqualTo(429);
+    }
+
+    private MockHttpServletRequest renewal() {
+        var request = request();
+        request.removeAllParameters();
+        request.addHeader("Authorization", "Basic YTpi");
+        request.addParameter("grant_type", "refresh_token");
+        request.addParameter("refresh_token", "A".repeat(43));
+        return request;
+    }
+
+    @Test void refreshRequiresAnOptInBackendAndUnambiguousForm() throws Exception {
+        assertThat(send(renewal())).isEqualTo(400);
+        var enabled = new TokenAdmissionFilter(URI.create("https://issuer.example"), Clock.systemUTC(),
+                new BrowserPolicy(10, Duration.ofMinutes(5), 5, Duration.ofMinutes(10),
+                        Duration.ofHours(1), 10, 30, 10), false, true);
+        assertThat(send(enabled, renewal())).isEqualTo(204);
+        var scoped = renewal();
+        scoped.addParameter("scope", "read write");
+        assertThat(send(enabled, scoped)).isEqualTo(204);
+        for (var mutate : List.<Consumer<MockHttpServletRequest>>of(
+                r -> r.removeHeader("Authorization"),
+                r -> r.addHeader("Cookie", "session=ignored"),
+                r -> r.addHeader("DPoP", "unverified"),
+                r -> r.addHeader("Transfer-Encoding", "chunked"),
+                r -> r.addParameter("client_id", "panel"),
+                r -> r.addParameter("grant_type", "refresh_token"),
+                r -> r.addParameter("refresh_token", "A".repeat(43)),
+                r -> r.setParameter("refresh_token", "a".repeat(42)),
+                r -> r.setQueryString("scope=read"),
+                r -> r.addParameter("scope", "read read"),
+                r -> r.addParameter("scope", "read  write"),
+                r -> r.addParameter("scope", "read", "write"))) {
+            var changed = renewal();
+            mutate.accept(changed);
+            assertThat(send(enabled, changed)).isEqualTo(400);
+        }
     }
 
     @Test void nativeGrantStaysClosedByDefault() throws Exception {

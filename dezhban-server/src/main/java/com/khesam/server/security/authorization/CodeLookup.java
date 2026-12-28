@@ -51,7 +51,7 @@ public final class CodeLookup implements OAuth2AuthorizationService {
     }
 
     // Reconstruct just the saved proof. This object exists only during exchange, never in an HTTP session.
-    private static Authentication principal(GrantStore.Proof p) {
+    static Authentication principal(GrantStore.Proof p) {
         return switch (p.method()) {
             case "PASSWORD" -> UsernamePasswordAuthenticationToken.authenticated(new PasswordPrincipal(p.subject(),
                     p.user(), p.authenticator(), p.authenticatedAt(), p.attempt(), p.correlation()), null,

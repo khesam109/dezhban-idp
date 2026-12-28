@@ -8,120 +8,23 @@ import com.khesam.authentication.domain.HardwareDenial;
 import com.khesam.clients.api.ClientCategory;
 import com.khesam.clients.provisioning.IntrospectorPublisher;
 import com.khesam.identity.api.*;
-import com.sun.net.httpserver.*;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.net.*;
-import java.net.http.HttpResponse;
 import java.nio.file.Files;
-import java.security.*;
-import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicInteger;
 import javax.net.ssl.*;
 
 import static org.assertj.core.api.Assertions.*;
 
-class OracleHardwareIT extends HttpsCodeLab {
-    private static final JsonMapper JSON = new JsonMapper();
-    private final String bearer = UUID.randomUUID().toString();
-    private volatile String state = "GOOD";
-    private final AtomicInteger calls = new AtomicInteger();
-    private TestCompanyToken company;
-    private String endpoint;
-    private Format format;
-    private int port;
-
-    /** Only the TLS transport is synthetic. Use the real HTTP client and response correlation logic. */
-    private HttpsServer validator() throws Exception {
-        var keys = KeyStore.getInstance(temp.resolve("https.p12").toFile(), secret.toCharArray());
-        var managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        managers.init(keys, secret.toCharArray());
-        var context = SSLContext.getInstance("TLS");
-        context.init(managers.getKeyManagers(), null, null);
-        var server = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.setHttpsConfigurator(new HttpsConfigurator(context));
-        server.createContext("/validate", exchange -> {
-            try (exchange) {
-                if (!("Bearer " + bearer).equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
-                    exchange.sendResponseHeaders(401, -1);
-                    return;
-                }
-                calls.incrementAndGet();
-                var input = JSON.readTree(exchange.getRequestBody());
-                if (state.equals("DOWN")) {
-                    exchange.sendResponseHeaders(503, -1);
-                    return;
-                }
-                var answer = JSON.writeValueAsBytes(Map.of("requestId", input.get("requestId"),
-                        "certificateSha256", input.get("certificateSha256"), "profile", input.get("profile"),
-                        "checkedAt", Instant.now().toString(), "validUntil", Instant.now().plusSeconds(30).toString(),
-                        "status", state));
-                exchange.getResponseHeaders().set("Content-Type", "application/json");
-                exchange.sendResponseHeaders(200, answer.length);
-                exchange.getResponseBody().write(answer);
-            }
-        });
-        server.start();
-        endpoint = "https://127.0.0.1:" + server.getAddress().getPort() + "/validate";
-        return server;
-    }
-
-    private ConfigurableApplicationContext start(boolean offline) {
-        var properties = new HashMap<String, Object>();
-        properties.putAll(signing());
-        properties.put("dezhban.hardware.validator-token", bearer);
-        var app = new SpringApplicationBuilder(DezhbanApplication.class).properties(properties);
-        // Existing test PDBs may have no dedicated operator account. Only the test fixture may use the owner.
-        if (offline && System.getenv("DEZHBAN_PROVISION_PASSWORD") == null) {
-            app.initializers(ctx -> ctx.getEnvironment().getPropertySources().addFirst(
-                    new org.springframework.core.env.MapPropertySource("testProvisioning", Map.of(
-                            "spring.datasource.username", "DEZHBAN",
-                            "spring.datasource.password", System.getenv("DEZHBAN_MIGRATION_PASSWORD")))));
-        }
-        String web = format == Format.RAW_RSA ? "hardware,authorization-code,token-lifecycle" : "hardware,authorization-lab";
-        return app.run("--spring.profiles.active=" + (offline ? "hardware-provision" : web),
-                "--spring.datasource.url=" + url, "--server.address=127.0.0.1", "--server.port=" + (offline ? 0 : port),
-                "--dezhban.authorization.issuer=https://127.0.0.1:" + port,
-                "--server.ssl.enabled=true", "--server.ssl.key-store=" + temp.resolve("https.p12").toUri(),
-                "--dezhban.lifecycle.client-revocation=true", "--dezhban.hardware.trust-profile=synthetic", "--dezhban.hardware.revision=1",
-                "--dezhban.hardware.audience=https://sokan.example.org", "--dezhban.hardware.format=" + format,
-                "--dezhban.hardware.scheme=PSS_SHA256", "--dezhban.hardware.validator-url=" + endpoint,
-                "--dezhban.hardware.policy-oid=" + TestCompanyToken.POLICY,
-                "--dezhban.hardware.ca-chain=" + temp.resolve("root.der"));
-    }
-
-    private String fields(HttpResponse<String> page) {
-        return "_csrf=" + field(page, "_csrf") + "&flow=" + field(page, "flow");
-    }
-
-    private Challenge issue(Browser browser, String fields) throws Exception {
-        var result = browser.send("/sokan/challenge", fields);
-        assertThat(result.statusCode()).isEqualTo(200);
-        return JSON.readValue(result.body(), Challenge.class);
-    }
-
-    private String signed(Submission proof) {
-        return "&id=" + proof.id() + "&format=" + proof.format() + "&certificateSha256="
-                + proof.certificateSha256() + "&signature=" + proof.signature();
-    }
-
-    private long enroll(HardwareProvisioner service, UUID subject, KeyPair pair, X509Certificate leaf) throws Exception {
-        return service.bind(subject, "test-operator", leaf.getEncoded(), request -> {
-            try { return company.sign(request, pair, leaf).signature(); }
-            catch (Exception failure) { throw new AssertionError(failure); }
-        });
-    }
-
+class OracleHardwareIT extends HttpsHardwareLab {
     @ParameterizedTest @EnumSource(Format.class)
     void signInReplayOutageRevocationAndReplacement(Format format) throws Exception {
         this.format = format;
