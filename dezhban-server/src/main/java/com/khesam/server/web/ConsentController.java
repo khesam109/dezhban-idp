@@ -133,6 +133,8 @@ final class ConsentController {
                     .append("<p>Remembered access · ").append(list(item.remembered()));
             if (!item.remembered().isEmpty()) html.append(" until ").append(row.latest().rememberUntil());
             html.append("</p><p>Unexpired grants · ").append(list(row.outstanding())).append("</p>");
+            if (row.renewalUntil() != null)
+                html.append("<p>Latest renewal deadline · ").append(row.renewalUntil()).append("</p>");
             if (row.latest().connected()) {
                 html.append(form("disconnect", flows.disconnectForm(request.getSession(false), proof, row)))
                         .append("<button>Disconnect this client</button></form>");

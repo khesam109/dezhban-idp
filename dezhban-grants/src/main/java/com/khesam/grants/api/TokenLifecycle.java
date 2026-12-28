@@ -6,7 +6,7 @@ import java.util.*;
 public interface TokenLifecycle {
     record Issued(UUID grant, UUID registration, String client, long revision, String audience,
                   Set<String> scopes, GrantStore.Proof proof, Long deviceVersion, String redirect,
-                  GrantStore.Access token, boolean consentValid) {
+                  GrantStore.Access token, boolean consentValid, boolean familyValid) {
         public Issued { scopes = Set.copyOf(scopes); }
         @Override public String toString() { return "Issued[redacted]"; }
     }

@@ -16,6 +16,7 @@ public final class GrantRevoker {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate tx;
+    private final String lockFamily = com.khesam.grants.data.LifecycleSql.familyLock(), close = read("admin-family");
     private final String prior = read("prior"), target = read("target"), lockCode = read("lock-code"),
             lockToken = read("lock-token"), cancel = read("cancel"), consumed = read("code-state"),
             revoke = read("admin-token"), audit = read("audit");
@@ -50,6 +51,11 @@ public final class GrantRevoker {
                 if (jdbc.update(cancel, p) == 1) return record(p, "CODE");
                 if (!Boolean.TRUE.equals(jdbc.queryForObject(consumed, p, (rs, i) -> rs.getObject(1) != null)))
                     return Result.NO_CHANGE;
+            }
+            // The browser code lock also prevents a first issuance between lookup and audit.
+            if (!jdbc.queryForList(lockFamily, p, String.class).isEmpty()) {
+                if (jdbc.update(close, p) != 1) return Result.NO_CHANGE;
+                return record(p, "FAMILY");
             }
             lock(lockToken, p);
             if (applied(p)) return Result.ALREADY_APPLIED;

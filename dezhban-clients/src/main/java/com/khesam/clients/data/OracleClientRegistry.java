@@ -64,6 +64,7 @@ public class OracleClientRegistry implements ClientRegistry {
 
     private Optional<Registration> read(ResultSet rs) throws SQLException {
         if (!rs.next()) return Optional.empty();
+        ClientPolicy.RefreshPolicy refresh = null;
         var grants = new HashSet<String>();
         var callbacks = new HashSet<String>();
         var scopes = new HashMap<String, ClientPolicy.Scope>();
@@ -86,7 +87,14 @@ public class OracleClientRegistry implements ClientRegistry {
         var format = rs.getString("ACCESS_TOKEN_FORMAT");
         do {
             switch (rs.getString("KIND")) {
-                case "G" -> grants.add(rs.getString("ITEM"));
+                case "G" -> {
+                    var item = rs.getString("ITEM");
+                    grants.add(item);
+                    if ("refresh_token".equals(item)) {
+                        refresh = new ClientPolicy.RefreshPolicy(rs.getInt("REFRESH_IDLE_SECONDS"),
+                                rs.getInt("REFRESH_ABSOLUTE_SECONDS"));
+                    }
+                }
                 case "R" -> callbacks.add(rs.getString("ITEM"));
                 case "S" -> scopes.put(rs.getString("ITEM"),
                         new ClientPolicy.Scope(rs.getLong("SCOPE_VERSION"), rs.getString("DESCRIPTION")));
@@ -95,7 +103,7 @@ public class OracleClientRegistry implements ClientRegistry {
         } while (rs.next());
         return Optional.of(new Registration(id, clientId, name, created, cutoff, version, status, category, mode,
                 audience, method, verifier, expiry, consent == null ? null : consent == 1, codeSeconds, ttl,
-                format, grants, callbacks, scopes.keySet(), scopes));
+                format, grants, callbacks, scopes.keySet(), scopes, refresh));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

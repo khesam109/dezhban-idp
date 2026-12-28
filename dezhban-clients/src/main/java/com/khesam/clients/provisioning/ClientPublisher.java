@@ -1,6 +1,7 @@
 package com.khesam.clients.provisioning;
 
 import com.khesam.clients.api.ClientCategory;
+import com.khesam.clients.api.ClientPolicy.RefreshPolicy;
 import static com.khesam.clients.api.ClientPolicy.NATIVE_GRANT;
 import com.khesam.clients.data.OracleClientRegistry;
 import org.springframework.core.io.ClassPathResource;
@@ -60,6 +61,16 @@ public final class ClientPublisher {
 
     /** Every publication replaces the full grant set. Native use requires deliberate renewal. */
     public long publish(Publication change, boolean enableNative) {
+        return publish(change, enableNative, null);
+    }
+
+    public long publishRefresh(Publication change, RefreshPolicy policy) {
+        if (change.category() != ClientCategory.SOKAN || !"client_secret_basic".equals(change.method()))
+            throw new IllegalArgumentException("Refresh requires a confidential Sokan backend");
+        return publish(change, false, Objects.requireNonNull(policy));
+    }
+
+    private long publish(Publication change, boolean enableNative, RefreshPolicy refresh) {
         // Keep the new resource-server namespace disjoint. Existing registrations remain editable.
         if (change.expectedVersion() == 0 && change.clientId().startsWith("rs-")) {
             throw new IllegalArgumentException("Reserved resource-server prefix");
@@ -86,16 +97,22 @@ public final class ClientPublisher {
         return transactions.execute(tx -> {
             if (change.expectedVersion() == 0) jdbc.update(sql("stage"), params);
             requireWinner(jdbc.update(sql("publish"), params));
-            var grants = enableNative ? Set.of("authorization_code", NATIVE_GRANT)
+            var grants = refresh != null ? Set.of("authorization_code", "refresh_token")
+                    : enableNative ? Set.of("authorization_code", NATIVE_GRANT)
                     : Set.of(machine ? "client_credentials" : "authorization_code");
-            replace("grant", id, mode, grants);
+            replace("grant", id, mode, refresh == null ? grants : Set.of("authorization_code"));
+            if (refresh != null) {
+                jdbc.update(sql("add-refresh"), Map.of("id", id, "idle", refresh.idleSeconds(),
+                        "absolute", refresh.absoluteSeconds()));
+            }
             replace("redirect", id, mode, change.callbacks());
             replace("scope", id, mode, change.scopes());
 
             // Read our own uncommitted changes through the same eligibility checks as SAS. A disabled
             // or unmapped scope must roll the entire publication back, even if other scopes are usable.
             var result = registry.byId(id).orElseThrow(() -> new IllegalArgumentException("Unusable registration"));
-            if (!result.grants().equals(grants) || !result.scopes().equals(change.scopes()) || !result.redirects().equals(change.callbacks())) {
+            if (!Objects.equals(refresh, result.refresh())
+                    || !result.grants().equals(grants) || !result.scopes().equals(change.scopes()) || !result.redirects().equals(change.callbacks())) {
                 throw new IllegalArgumentException("Unusable scope or callback");
             }
             return result.version();

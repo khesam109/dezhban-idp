@@ -10,7 +10,21 @@ import java.util.UUID;
 /** One usable registration revision. Resolve again before exchanging a code or renewing a grant. */
 public record ClientPolicy(UUID id, String clientId, ClientCategory category, String audience,
                            Instant notBefore, long version, Set<String> redirects, Set<String> scopes, boolean nativeEnabled,
-                           boolean consentRequired, String name, Map<String, Scope> catalog) {
+                           boolean consentRequired, String name, Map<String, Scope> catalog, RefreshPolicy refresh) {
+    public record RefreshPolicy(int idleSeconds, int absoluteSeconds) {
+        public RefreshPolicy {
+            if (idleSeconds < 300 || idleSeconds > absoluteSeconds || absoluteSeconds > 3600)
+                throw new IllegalArgumentException("Invalid refresh window");
+        }
+    }
+
+    public ClientPolicy(UUID id, String clientId, ClientCategory category, String audience, Instant notBefore,
+                        long version, Set<String> redirects, Set<String> scopes, boolean nativeEnabled,
+                        boolean consentRequired, String name, Map<String, Scope> catalog) {
+        this(id, clientId, category, audience, notBefore, version, redirects, scopes, nativeEnabled,
+                consentRequired, name, catalog, null);
+    }
+
     public record Scope(long version, String description) {}
 
     public ClientPolicy(UUID id, String clientId, ClientCategory category, String audience, Instant notBefore,

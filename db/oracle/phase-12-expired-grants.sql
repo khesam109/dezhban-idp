@@ -1,5 +1,5 @@
 -- Isolated lab only. Run as owner in a dedicated maintenance session, after checking holds.
--- Keep at least 24 hours after BOTH expiries. Repeat in bounded batches.
+-- Keep 24 hours past code, all JWTs and the family ceiling. Repeat in bounded batches.
 BEGIN
     -- Run before challenge retention. A separate batch may still hold a browser grant.
     DELETE FROM DEZHBAN.NATIVE_OAUTH_FLOW
@@ -26,11 +26,16 @@ BEGIN
           AND NOT EXISTS (SELECT 1 FROM DEZHBAN.NATIVE_OAUTH_FLOW F WHERE F.BROWSER_GRANT_ID = C.GRANT_ID)
           AND NOT EXISTS (SELECT 1 FROM DEZHBAN.OAUTH_ACCESS_TOKEN T
                           WHERE T.GRANT_ID = C.GRANT_ID AND T.EXPIRES_AT >= SYSTIMESTAMP - INTERVAL '1' DAY)
+          -- An expired A0 says nothing about R0. Retain the whole chain for replay detection.
+          AND NOT EXISTS (SELECT 1 FROM DEZHBAN.OAUTH_REFRESH_FAMILY F
+                          WHERE F.GRANT_ID = C.GRANT_ID AND F.ABSOLUTE_EXPIRES_AT >= SYSTIMESTAMP - INTERVAL '1' DAY)
           AND NOT EXISTS (SELECT 1 FROM DEZHBAN.OAUTH_ADMIN_REVOCATION R WHERE R.GRANT_ID = C.GRANT_ID)
           AND ROWNUM <= 500
         FOR UPDATE SKIP LOCKED
     ) LOOP
         DELETE FROM DEZHBAN.OAUTH_ACCESS_TOKEN WHERE GRANT_ID = expired.GRANT_ID;
+        DELETE FROM DEZHBAN.OAUTH_REFRESH_TOKEN WHERE GRANT_ID = expired.GRANT_ID;
+        DELETE FROM DEZHBAN.OAUTH_REFRESH_FAMILY WHERE GRANT_ID = expired.GRANT_ID;
         DELETE FROM DEZHBAN.OAUTH_AUTHORIZATION_CODE WHERE GRANT_ID = expired.GRANT_ID;
         DELETE FROM DEZHBAN.OAUTH_GRANT_SCOPE WHERE GRANT_ID = expired.GRANT_ID;
         DELETE FROM DEZHBAN.OAUTH_GRANT WHERE ID = expired.GRANT_ID;

@@ -22,7 +22,7 @@ import static java.time.temporal.ChronoUnit.MICROS;
 @Repository
 public class OracleGrantStore implements GrantStore {
     private final NamedParameterJdbcTemplate jdbc;
-    private final String issue, scope, code, find, lock, consume, token, replay, lockConsent, eligible;
+    private final String issue, scope, code, find, lock, consume, token, replay, lockConsent, eligible, familyReplay;
 
     public OracleGrantStore(NamedParameterJdbcTemplate jdbc) throws IOException {
         this.jdbc = jdbc;
@@ -34,15 +34,16 @@ public class OracleGrantStore implements GrantStore {
         consume = sql("consume");
         token = sql("token");
         replay = sql("replay");
+        familyReplay = sql("refresh/code-reuse");
         lockConsent = sql("consent/lock-grant");
         eligible = sql("consent/eligible");
     }
 
-    private static String sql(String name) throws IOException {
+    static String sql(String name) throws IOException {
         return new ClassPathResource("grants/" + name + ".sql").getContentAsString(UTF_8);
     }
 
-    private static byte[] digest(String value) {
+    static byte[] digest(String value) {
         try {
             return MessageDigest.getInstance("SHA-256").digest(value.getBytes(UTF_8));
         } catch (NoSuchAlgorithmException impossible) {
@@ -50,11 +51,11 @@ public class OracleGrantStore implements GrantStore {
         }
     }
 
-    private static OffsetDateTime utc(Instant time) {
+    static OffsetDateTime utc(Instant time) {
         return time.truncatedTo(MICROS).atOffset(ZoneOffset.UTC);
     }
 
-    private static MapSqlParameterSource key(UUID id, String value) {
+    static MapSqlParameterSource key(UUID id, String value) {
         return new MapSqlParameterSource("id", id.toString()).addValue("digest", digest(value));
     }
 
@@ -90,10 +91,10 @@ public class OracleGrantStore implements GrantStore {
     }
 
     @Override public Optional<Stored> find(String value) {
-        return jdbc.query(find, Map.of("digest", digest(value)), this::read);
+        return jdbc.query(find, Map.of("digest", digest(value)), OracleGrantStore::read);
     }
 
-    private Optional<Stored> read(ResultSet rs) throws SQLException {
+    static Optional<Stored> read(ResultSet rs) throws SQLException {
         if (!rs.next()) return Optional.empty();
         var proof = new Proof(UUID.fromString(rs.getString("SUBJECT")), rs.getLong("USER_ID"),
                 rs.getLong("AUTHENTICATOR_ID"), rs.getString("METHOD"), UUID.fromString(rs.getString("LOGIN_ATTEMPT_ID")),
@@ -119,7 +120,7 @@ public class OracleGrantStore implements GrantStore {
 
     @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean redeem(UUID id, String value, Access candidate) {
-        var params = key(id, value).addValue("issued", utc(candidate.issued())).addValue("expires", utc(candidate.expires()))
+        var params = key(id, value).addValue("renewable", 0).addValue("issued", utc(candidate.issued())).addValue("expires", utc(candidate.expires()))
                 .addValue("jti", candidate.jti().toString()).addValue("kid", candidate.keyId());
         // Oracle may wait here. A separate UPDATE samples database time *after* the wait.
         if (jdbc.queryForList(lock, params, String.class).size() != 1) return false;
@@ -129,7 +130,7 @@ public class OracleGrantStore implements GrantStore {
         if (jdbc.update(consume, params) != 1) {
             // A racing valid redemption can have committed since PKCE verification.
             // Returning normally commits the revocation before the adapter raises invalid_grant.
-            jdbc.update(replay, params);
+            terminateReplay(params);
             return false;
         }
         if (jdbc.update(token, params) != 1) throw new IllegalStateException("Missing token metadata");
@@ -138,6 +139,14 @@ public class OracleGrantStore implements GrantStore {
 
     @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void replay(UUID id, String value) {
-        jdbc.update(replay, key(id, value));
+        var params = key(id, value);
+        if (jdbc.queryForList(lock, params, String.class).size() == 1) terminateReplay(params);
+    }
+
+    private void terminateReplay(MapSqlParameterSource params) {
+        // The code lock serializes this with first issue. A family can still renew
+        // after its original JWT expires, so closing A0 alone would be insufficient.
+        jdbc.update(familyReplay, params);
+        jdbc.update(replay, params);
     }
 }

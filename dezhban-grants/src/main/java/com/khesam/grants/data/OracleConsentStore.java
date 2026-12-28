@@ -21,7 +21,7 @@ public class OracleConsentStore implements ConsentStore {
     private final OracleGrantStore grants;
     private final String latest = sql("latest"), create = sql("create"), lock = sql("lock"), advance = sql("advance"),
             current = sql("current"), decision = sql("decision"), scope = sql("scope"),
-            clients = sql("clients"), outstanding = sql("outstanding");
+            clients = sql("clients"), outstanding = sql("outstanding"), renewal = sql("renewal");
 
     public OracleConsentStore(NamedParameterJdbcTemplate jdbc, OracleGrantStore grants) throws IOException {
         this.jdbc = jdbc;
@@ -71,7 +71,9 @@ public class OracleConsentStore implements ConsentStore {
         return jdbc.queryForList(clients, Map.of("subject", subject.toString()), String.class).stream()
                 .map(id -> new Pair(subject, UUID.fromString(id)))
                 .map(pair -> new Relationship(pair, latest(pair).orElseThrow(Stale::new),
-                        new HashSet<>(jdbc.queryForList(outstanding, key(pair), String.class)))).toList();
+                        new HashSet<>(jdbc.queryForList(outstanding, key(pair), String.class)),
+                        Optional.ofNullable(jdbc.queryForObject(renewal, key(pair), OffsetDateTime.class))
+                                .map(OffsetDateTime::toInstant).orElse(null))).toList();
     }
 
     private Snapshot acquire(Pair pair, long version) {
