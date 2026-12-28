@@ -52,7 +52,7 @@ public record NativeRequest(String client, Set<String> scopes, String callback, 
     Purpose purpose() { return handle == null ? Purpose.ENROLL : Purpose.SIGN_IN; }
 
     String commitment(String issuer, UUID id, String nonce, ClientPolicy policy) {
-        var parts = new ArrayList<Object>(List.of("2", purpose(), issuer, issuer + "/oauth2/token", id,
+        var parts = new ArrayList<Object>(List.of(policy.refresh() == null ? "2" : "3-dpop", purpose(), issuer, issuer + "/oauth2/token", id,
                 decode(nonce,32), policy.id(), client, policy.version(),
                 handle == null ? "authorization_code" : NATIVE_GRANT, policy.audience(), scopes.size()));
         parts.addAll(new TreeSet<>(scopes));

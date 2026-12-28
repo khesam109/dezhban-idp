@@ -43,6 +43,11 @@ public final class CodeIssuer implements AuthorizationServerContext {
     @Override public String getIssuer() { return settings.getIssuer(); }
     @Override public AuthorizationServerSettings getAuthorizationServerSettings() { return settings; }
 
+    static boolean android(RegisteredClient client) {
+        return client.getAuthorizationGrantTypes().contains(org.springframework.security.oauth2.core.AuthorizationGrantType.REFRESH_TOKEN)
+                && "FIRST_PARTY_MOBILE".equals(client.getClientSettings().getSetting(DezhbanRegisteredClients.CATEGORY));
+    }
+
     static boolean supported(RegisteredClient client, String redirect) {
         // During drain the registration stays visible to the authenticated revocation endpoint.
         if (client.getAuthorizationGrantTypes().contains(org.springframework.security.oauth2.core.AuthorizationGrantType.REFRESH_TOKEN)
@@ -78,7 +83,7 @@ public final class CodeIssuer implements AuthorizationServerContext {
         provider.setAuthenticationValidator(context -> {
             defaults.accept(context);
             var client = context.getRegisteredClient();
-            if (!supported(client, flow.redirect()) || !flow.registration().toString().equals(client.getId())
+            if ((android(client) && !flow.enrolling()) || !supported(client, flow.redirect()) || !flow.registration().toString().equals(client.getId())
                     || !Long.valueOf(flow.revision()).equals(client.getClientSettings().getSetting(DezhbanRegisteredClients.REVISION))
                     || !client.getClientSettings().isRequireProofKey()
                     || client.getClientSettings().isRequireAuthorizationConsent() != (approval != null)) {

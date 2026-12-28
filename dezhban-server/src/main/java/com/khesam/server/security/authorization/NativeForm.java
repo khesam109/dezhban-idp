@@ -19,7 +19,10 @@ public record NativeForm(NativeRequest request, Map<String,String> values) {
         if (!operation.equals("prepare")) expected.addAll(Set.of("flow_id", "installation_signature"));
         switch (operation) {
             case "prepare" -> { }
-            case "attest" -> expected.addAll(Set.of("installation_key", "evidence"));
+            case "attest" -> {
+                expected.addAll(Set.of("installation_key", "evidence"));
+                if (parameters.containsKey("dpop_key")) expected.addAll(Set.of("dpop_key", "dpop_evidence"));
+            }
             case "challenge" -> { if (!login) expected.add("code_digest"); }
             case "confirm" -> {
                 check(!login);
@@ -39,7 +42,7 @@ public record NativeForm(NativeRequest request, Map<String,String> values) {
             int limit = switch (name) {
                 case "scope" -> 4127;
                 case "redirect_uri" -> 1000;
-                case "evidence" -> 87382;
+                case "evidence", "dpop_evidence" -> 87382;
                 case "label" -> 64;
                 default -> 128;
             };

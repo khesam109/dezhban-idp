@@ -52,6 +52,11 @@ public final class TokenActivity {
 
     private boolean trusted(Issued row) {
         var proof = row.proof();
+        if (row.binding() != null) {
+            var b = row.binding();
+            if (!new InstallationVerifier.Policy(b.profile(), b.policy()).equals(required(installations).current(row.registration())))
+                return false;
+        }
         return switch (proof.method()) {
             case "PASSWORD" -> true;
             case "WEBAUTHN" -> required(webAuthn).trusted(proof.authenticator());
@@ -82,6 +87,8 @@ public final class TokenActivity {
         var client = clients.active(row.client()).orElse(null);
         if (client == null || !client.id().equals(row.registration()) || client.version() != row.revision()
                 || !client.audience().equals(row.audience()) || !client.acceptsEvidenceAt(p.authenticatedAt())) return false;
+        if ((client.category() == ClientCategory.FIRST_PARTY_MOBILE && client.refresh() != null)
+                != (row.binding() != null)) return false;
         if (factors.list(p.user()).stream().noneMatch(f -> f.id() == p.authenticator() && f.userId() == p.user()
                 && f.userType() == type && f.status() == AuthenticatorStatus.ACTIVE && f.method().name().equals(p.method())
                 && (row.deviceVersion() == null || f.version() == row.deviceVersion()))) return false;

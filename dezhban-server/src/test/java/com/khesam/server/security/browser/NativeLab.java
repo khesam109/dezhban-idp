@@ -38,12 +38,18 @@ abstract class NativeLab extends HttpsCodeLab {
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Android {
+        volatile boolean retired;
         // Deliberately synthetic. A digest is never sufficient attestation outside this fixture.
         @Bean InstallationVerifier installationVerifier() {
             return new InstallationVerifier() {
-                public Policy current(UUID id) { return new Policy("lab-android", "v2"); }
+                public Policy current(UUID id) { return retired ? null : new Policy("lab-android", "v2"); }
                 public UUID attest(UUID registration, Policy policy, byte[] challenge, PublicKey key, byte[] evidence) {
                     return Arrays.equals(evidence, fields("fixture", challenge, key.getEncoded())) ? TAG : null;
+                }
+                public boolean attestProof(UUID registration, Policy policy, UUID tag, PublicKey installation,
+                                           String handle, byte[] challenge, PublicKey key, byte[] evidence) {
+                    return TAG.equals(tag) && Arrays.equals(evidence,
+                            fields("fixture-proof", challenge, installation.getEncoded(), key.getEncoded()));
                 }
                 public boolean associates(UUID registration, Policy policy, UUID tag, String spki, String handle, String key) {
                     return TAG.equals(tag);
@@ -76,7 +82,7 @@ abstract class NativeLab extends HttpsCodeLab {
         return encode(signer.sign());
     }
 
-    private static byte[] intent(Prepared f, String stage, String value) {
+    byte[] intent(Prepared f, String stage, String value) {
         return fields("native-v2", stage, f.flow(), f.nonce(), f.commitment(), f.profile(), f.policy(), f.expires(), value);
     }
 
@@ -89,7 +95,7 @@ abstract class NativeLab extends HttpsCodeLab {
         }
     }
 
-    private Prepared begin(KeyPair installation, String request) throws Exception {
+    Prepared begin(KeyPair installation, String request) throws Exception {
         var start = nativePost("prepare", request);
         assertThat(start.statusCode()).as("prepare").isEqualTo(200);
         var f = JSON.readValue(start.body(), Prepared.class);
@@ -102,7 +108,7 @@ abstract class NativeLab extends HttpsCodeLab {
         return f;
     }
 
-    private DeviceBound.Challenge start(Prepared f, KeyPair installation, String form, String code) throws Exception {
+    DeviceBound.Challenge start(Prepared f, KeyPair installation, String form, String code) throws Exception {
         var request = form + "&installation_signature=" + sign(installation, intent(f, "reserve", code));
         var result = nativePost("challenge", request);
         assertThat(result.statusCode()).as("challenge").isEqualTo(200);
@@ -116,6 +122,8 @@ abstract class NativeLab extends HttpsCodeLab {
         @Override public String toString() { return "Pending[redacted]"; }
     }
 
+    String enrollmentQuery() { return ""; }
+
     Pending pending(String name, UUID subject, String client, String scope) throws Exception {
         var common = "client_id=" + client + "&scope=" + scope;
         var enrollment = common + "&redirect_uri=" + CALLBACK + "&code_challenge=" + PKCE
@@ -123,10 +131,15 @@ abstract class NativeLab extends HttpsCodeLab {
         var installation = pair();
         var prepared = begin(installation, enrollment);
         var authorize = "/oauth2/authorize?response_type=code&" + common + "&state=example-only&redirect_uri="
-                + CALLBACK + "&code_challenge_method=S256&code_challenge=" + PKCE + "&dezhban_enrollment=" + prepared.flow();
+                + CALLBACK + "&code_challenge_method=S256&code_challenge=" + PKCE + "&dezhban_enrollment=" + prepared.flow() + enrollmentQuery();
         String returned;
         try (var browser = new Browser()) {
             assertThat(browser.send(authorize.replace("example-only","wrong"), null).statusCode()).isEqualTo(400);
+            if (!enrollmentQuery().isEmpty()) {
+                assertThat(browser.send(authorize.replace(enrollmentQuery(), ""), null).statusCode()).isEqualTo(400);
+                assertThat(browser.send(authorize.replace(enrollmentQuery(), "&dpop_jkt=" + encode(random())), null)
+                        .statusCode()).isEqualTo(400);
+            }
             var login = browser.send(destination(browser.send(authorize, null), "login"), null);
             var retry = browser.send("/login", form(login, name, "wrong"));
             assertThat(retry.statusCode()).isEqualTo(401);

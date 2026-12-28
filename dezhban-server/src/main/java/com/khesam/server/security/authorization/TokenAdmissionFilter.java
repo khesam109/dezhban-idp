@@ -22,6 +22,7 @@ public final class TokenAdmissionFilter extends OncePerRequestFilter {
     private final int limit;
     private final boolean nativeEnabled;
     private final boolean refreshEnabled;
+    private final AndroidExchange android;
 
     public TokenAdmissionFilter(URI issuer, Clock clock, BrowserPolicy policy) {
         this(issuer, clock, policy, false);
@@ -32,6 +33,12 @@ public final class TokenAdmissionFilter extends OncePerRequestFilter {
     }
 
     public TokenAdmissionFilter(URI issuer, Clock clock, BrowserPolicy policy, boolean nativeEnabled, boolean refreshEnabled) {
+        this(issuer, clock, policy, nativeEnabled, refreshEnabled, null);
+    }
+
+    public TokenAdmissionFilter(URI issuer, Clock clock, BrowserPolicy policy, boolean nativeEnabled,
+                                boolean refreshEnabled, AndroidExchange android) {
+        this.android = android;
         this.refreshEnabled = refreshEnabled;
         this.nativeEnabled = nativeEnabled;
         this.issuer = issuer;
@@ -66,7 +73,31 @@ public final class TokenAdmissionFilter extends OncePerRequestFilter {
             return;
         }
         try {
-            chain.doFilter(request, response);
+            if (android != null && android.named(request)) {
+                com.khesam.dpop.ProofVerifier.Proof proof;
+                try {
+                    proof = android.verify(request, issuer + "/oauth2/token", false);
+                } catch (com.khesam.dpop.ProofVerifier.NonceRequired expired) {
+                    response.setHeader("DPoP-Nonce", android.challenge());
+                    error(response, 400, "use_dpop_nonce");
+                    return;
+                } catch (IllegalArgumentException malformed) {
+                    error(response, 400, "invalid_dpop_proof");
+                    return;
+                }
+                try {
+                    ScopedValue.where(AndroidExchange.REQUEST, proof).call(() -> {
+                        chain.doFilter(request, response);
+                        return null;
+                    });
+                } catch (RuntimeException | IOException | ServletException ex) {
+                    throw ex;
+                } catch (Exception ex) {
+                    throw new ServletException(ex);
+                }
+            } else if (request.getHeader("DPoP") != null) {
+                error(response, 400, "invalid_request");
+            } else chain.doFilter(request, response);
         } catch (RuntimeException unavailable) {
             logger.error("Token exchange unavailable (" + unavailable.getClass().getSimpleName() + ")");
             if (!response.isCommitted()) error(response, 503, "temporarily_unavailable");
@@ -80,10 +111,13 @@ public final class TokenAdmissionFilter extends OncePerRequestFilter {
         var headers = Collections.list(request.getHeaders("Authorization"));
         if (!headers.isEmpty() && (headers.size() != 1 || !headers.getFirst().matches("(?i)Basic [A-Za-z0-9+/]{1,512}={0,2}"))) return false;
         if ("refresh_token".equals(request.getParameter("grant_type"))) {
-            if (!refreshEnabled || headers.size() != 1 || request.getHeader("Cookie") != null
-                    || request.getHeader("Transfer-Encoding") != null || request.getHeader("DPoP") != null) return false;
+            boolean mobile = android != null && android.named(request) && headers.isEmpty();
+            if ((!mobile && (!refreshEnabled || headers.size() != 1)) || request.getHeader("Cookie") != null
+                    || request.getHeader("Transfer-Encoding") != null) return false;
+            var allowed = new HashSet<>(Set.of("grant_type", "refresh_token", "scope"));
+            if (mobile) allowed.add("client_id");
             var form = request.getParameterMap();
-            if (!form.containsKey("refresh_token") || !Set.of("grant_type", "refresh_token", "scope").containsAll(form.keySet())
+            if (!form.containsKey("refresh_token") || !allowed.containsAll(form.keySet())
                     || form.values().stream().anyMatch(values -> values.length != 1)
                     || !request.getParameter("refresh_token").matches("[A-Za-z0-9_-]{43}")) return false;
             // Validate before Spring converts the list to a Set and loses duplicate evidence.

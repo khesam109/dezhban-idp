@@ -64,6 +64,11 @@ public final class ClientPublisher {
         return publish(change, enableNative, null);
     }
 
+    public long publishAndroid(Publication change) {
+        if (!"none".equals(change.method())) throw new IllegalArgumentException("Expected public Android client");
+        return publish(change, true, new RefreshPolicy(900, 3600));
+    }
+
     public long publishRefresh(Publication change, RefreshPolicy policy) {
         if (change.category() != ClientCategory.SOKAN || !"client_secret_basic".equals(change.method()))
             throw new IllegalArgumentException("Refresh requires a confidential Sokan backend");
@@ -86,6 +91,7 @@ public final class ClientPublisher {
         String id = change.id().toString();
         var params = new MapSqlParameterSource()
                 .addValue("id", id).addValue("version", change.expectedVersion())
+                .addValue("android", enableNative && refresh != null ? 1 : 0)
                 .addValue("clientId", change.clientId()).addValue("name", change.name())
                 .addValue("category", change.category().name()).addValue("mode", mode)
                 .addValue("method", change.method()).addValue("audience", change.audience())
@@ -97,10 +103,11 @@ public final class ClientPublisher {
         return transactions.execute(tx -> {
             if (change.expectedVersion() == 0) jdbc.update(sql("stage"), params);
             requireWinner(jdbc.update(sql("publish"), params));
-            var grants = refresh != null ? Set.of("authorization_code", "refresh_token")
-                    : enableNative ? Set.of("authorization_code", NATIVE_GRANT)
+            var regular = enableNative ? Set.of("authorization_code", NATIVE_GRANT)
                     : Set.of(machine ? "client_credentials" : "authorization_code");
-            replace("grant", id, mode, refresh == null ? grants : Set.of("authorization_code"));
+            replace("grant", id, mode, regular);
+            var grants = new java.util.HashSet<>(regular);
+            if (refresh != null) grants.add("refresh_token");
             if (refresh != null) {
                 jdbc.update(sql("add-refresh"), Map.of("id", id, "idle", refresh.idleSeconds(),
                         "absolute", refresh.absoluteSeconds()));

@@ -47,9 +47,13 @@ public record Registration(UUID id, String clientId, String name, Instant create
         }
 
         // The extra grant is opt-in. A direct SQL edit must satisfy the same profile as publication.
-        if (refresh != null && (!confidential || category != ClientCategory.SOKAN || tokenSeconds > 300
+        boolean android = !confidential && category == ClientCategory.FIRST_PARTY_MOBILE
+                && Boolean.FALSE.equals(consent) && new ClientPolicy.RefreshPolicy(900, 3600).equals(refresh)
+                && grants.equals(Set.of("authorization_code", ClientPolicy.NATIVE_GRANT, "refresh_token"));
+        if (refresh != null && (tokenSeconds > 300
                 || !"self-contained".equals(format)
-                || !grants.equals(Set.of("authorization_code", "refresh_token")))) return false;
+                || (!android && (!confidential || category != ClientCategory.SOKAN
+                    || !grants.equals(Set.of("authorization_code", "refresh_token")))))) return false;
         if (category == ClientCategory.APPLICATION_PROVIDER) {
             return confidential && "MACHINE".equals(mode) && grants.equals(Set.of("client_credentials"))
                     && redirects.isEmpty() && consent == null && codeSeconds == null;

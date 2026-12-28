@@ -22,6 +22,7 @@ import static java.time.temporal.ChronoUnit.MICROS;
 @Repository
 public class OracleGrantStore implements GrantStore {
     private final NamedParameterJdbcTemplate jdbc;
+    private final String possession = sql("dpop/code");
     private final String issue, scope, code, find, lock, consume, token, replay, lockConsent, eligible, familyReplay;
 
     public OracleGrantStore(NamedParameterJdbcTemplate jdbc) throws IOException {
@@ -67,6 +68,11 @@ public class OracleGrantStore implements GrantStore {
     // Only the consent writer may supply an approval, inside the same transaction.
     @Transactional(propagation = Propagation.MANDATORY)
     void issue(Grant grant, String value, UUID approval) {
+        issue(grant, value, approval, null);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    void issue(Grant grant, String value, UUID approval, Binding binding) {
         var proof = grant.proof();
         var params = key(grant.id(), value)
                 .addValue("decision", approval == null ? null : approval.toString(), java.sql.Types.VARCHAR)
@@ -76,6 +82,10 @@ public class OracleGrantStore implements GrantStore {
                 .addValue("authenticated", utc(proof.authenticatedAt())).addValue("mode", proof.reused() ? "REUSED" : "INTERACTIVE")
                 .addValue("audience", grant.audience()).addValue("redirect", grant.redirect())
                 .addValue("challenge", Base64.getUrlDecoder().decode(grant.challenge()));
+        params.addValue("jkt", binding == null ? null : Base64.getUrlDecoder().decode(binding.jkt()), java.sql.Types.BINARY)
+                .addValue("attestation", binding == null ? null : Base64.getUrlDecoder().decode(binding.evidence()), java.sql.Types.BINARY)
+                .addValue("profile", binding == null ? null : binding.profile(), java.sql.Types.VARCHAR)
+                .addValue("policy", binding == null ? null : binding.policy(), java.sql.Types.VARCHAR);
         jdbc.update(issue, params);
         jdbc.batchUpdate(scope, grant.scopes().stream().map(s -> new MapSqlParameterSource("id", grant.id().toString())
                 .addValue("scope", s)).toArray(MapSqlParameterSource[]::new));
@@ -94,8 +104,17 @@ public class OracleGrantStore implements GrantStore {
         return jdbc.query(find, Map.of("digest", digest(value)), OracleGrantStore::read);
     }
 
+    static Binding binding(ResultSet rs) throws SQLException {
+        var key = rs.getBytes("DPOP_JKT");
+        if (key == null) return null;
+        var encoder = Base64.getUrlEncoder().withoutPadding();
+        return new Binding(encoder.encodeToString(key), encoder.encodeToString(rs.getBytes("DPOP_EVIDENCE_DIGEST")),
+                rs.getString("DPOP_PROFILE_ID"), rs.getString("DPOP_POLICY_VERSION"));
+    }
+
     static Optional<Stored> read(ResultSet rs) throws SQLException {
         if (!rs.next()) return Optional.empty();
+        var binding = binding(rs);
         var proof = new Proof(UUID.fromString(rs.getString("SUBJECT")), rs.getLong("USER_ID"),
                 rs.getLong("AUTHENTICATOR_ID"), rs.getString("METHOD"), UUID.fromString(rs.getString("LOGIN_ATTEMPT_ID")),
                 UUID.fromString(rs.getString("CORRELATION_ID")), rs.getObject("AUTHENTICATED_AT", OffsetDateTime.class).toInstant(),
@@ -115,11 +134,22 @@ public class OracleGrantStore implements GrantStore {
             if (!scopes.add(rs.getString("SCOPE_CODE"))) throw new IllegalStateException("Ambiguous grant evidence");
         } while (rs.next());
         return Optional.of(new Stored(new Grant(id, registration, client, revision, audience, proof, scopes,
-                redirect, challenge, issued, expires), spent));
+                redirect, challenge, issued, expires), spent, binding));
     }
 
     @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean redeem(UUID id, String value, Access candidate) {
+        return redeem(id, value, candidate, null);
+    }
+
+    private boolean matches(MapSqlParameterSource p, Possession proof) {
+        p.addValue("jkt", proof == null ? null : Base64.getUrlDecoder().decode(proof.jkt()), java.sql.Types.BINARY)
+                .addValue("iat", utc(proof == null ? Instant.EPOCH : proof.issued()));
+        return jdbc.queryForList(possession, p, String.class).size() == 1;
+    }
+
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean redeem(UUID id, String value, Access candidate, Possession proof) {
         var params = key(id, value).addValue("renewable", 0).addValue("issued", utc(candidate.issued())).addValue("expires", utc(candidate.expires()))
                 .addValue("jti", candidate.jti().toString()).addValue("kid", candidate.keyId());
         // Oracle may wait here. A separate UPDATE samples database time *after* the wait.
@@ -127,6 +157,7 @@ public class OracleGrantStore implements GrantStore {
         // Lock code before pair. Withdrawal only locks the pair. The next statement
         // samples the withdrawal boundary again after any wait under READ COMMITTED.
         jdbc.queryForList(lockConsent, params, String.class);
+        if (!matches(params, proof)) return false;
         if (jdbc.update(consume, params) != 1) {
             // A racing valid redemption can have committed since PKCE verification.
             // Returning normally commits the revocation before the adapter raises invalid_grant.
@@ -138,9 +169,12 @@ public class OracleGrantStore implements GrantStore {
     }
 
     @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void replay(UUID id, String value) {
+    public void replay(UUID id, String value) { replay(id, value, null); }
+
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void replay(UUID id, String value, Possession proof) {
         var params = key(id, value);
-        if (jdbc.queryForList(lock, params, String.class).size() == 1) terminateReplay(params);
+        if (jdbc.queryForList(lock, params, String.class).size() == 1 && matches(params, proof)) terminateReplay(params);
     }
 
     private void terminateReplay(MapSqlParameterSource params) {

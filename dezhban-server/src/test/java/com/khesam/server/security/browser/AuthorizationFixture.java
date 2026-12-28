@@ -65,13 +65,23 @@ final class AuthorizationFixture {
                 "none", null, null, true, 90, 300, "self-contained", Set.of(CALLBACK), Set.of(scope)));
     }
 
-    void renewable(String secret) throws IOException {
+    void android() throws IOException {
+        accountsRead();
+        operator.publishAndroid(new ClientPublisher.Publication(id, 1, client, "Lab", category, "urn:test:api",
+                "none", null, null, false, 90, 300, "self-contained", Set.of(CALLBACK), Set.of("accounts.read")));
+    }
+
+    private void accountsRead() throws IOException {
         // The independent banking API recognizes this fixed scope. Reuse the same synthetic
         // permission across PDB reruns, with a unique role and test user per execution.
         var params = Map.of("scope", "accounts.read", "roleCode", role, "permission", "P_RENEWAL_LAB");
         for (String file : List.of("permission", "scope", "link-scope"))
             owner.update(sql("oracle/refresh/" + file), params);
         owner.update(sql("oracle/access/link-role"), params);
+    }
+
+    void renewable(String secret) throws IOException {
+        accountsRead();
         owner.update(sql("oracle/grants/review-scope"), Map.of("scope", scope));
         var hash = "{bcrypt}" + new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12).encode(secret);
         operator.publishRefresh(new ClientPublisher.Publication(id, 1, client, "Lab", category, "urn:test:api",

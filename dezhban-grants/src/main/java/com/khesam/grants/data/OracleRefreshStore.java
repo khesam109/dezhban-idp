@@ -32,7 +32,7 @@ public class OracleRefreshStore implements RefreshStore {
 
     private record Token(UUID id, int generation, boolean spent, Instant issued, Instant expires, Instant deadline) {}
     private record Current(long version, int generation) {}
-    private record Window(Instant now, Instant deadline, int idleSeconds) {}
+    record Window(Instant now, Instant deadline, int idleSeconds) {}
 
     private static MapSqlParameterSource owner(Owner owner) {
         return new MapSqlParameterSource("registration", owner.registration().toString())
@@ -131,7 +131,7 @@ public class OracleRefreshStore implements RefreshStore {
         return Optional.of(issue(p, allowed.get(), next, generation + 1));
     }
 
-    private Issued issue(MapSqlParameterSource p, Window window, Successor next, int generation) {
+    Issued issue(MapSqlParameterSource p, Window window, Successor next, int generation) {
         var expires = window.now().plusSeconds(window.idleSeconds());
         if (expires.isAfter(window.deadline())) expires = window.deadline();
         String secret = next.secret();
@@ -149,7 +149,7 @@ public class OracleRefreshStore implements RefreshStore {
         if (jdbc.update(statement, p) != 1) throw new IllegalStateException("Refresh transition rejected");
     }
 
-    private void terminate(MapSqlParameterSource p, String reason, Integer generation) {
+    void terminate(MapSqlParameterSource p, String reason, Integer generation) {
         write(close, p.addValue("reason", reason).addValue("replayed", generation, Types.INTEGER));
     }
 

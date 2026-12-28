@@ -112,6 +112,7 @@ public final class AuthorizationRequestPolicy extends OncePerRequestFilter {
         var expected = new HashSet<>(FIELDS);
         if (names.contains("dezhban_enrollment") && nativeFlows != null && nativeFlows.available()) {
             expected.add("dezhban_enrollment");
+            if (names.contains("dpop_jkt")) expected.add("dpop_jkt");
         }
         if (!expected.equals(names) || !expected.equals(request.getParameterMap().keySet())) return false;
         for (String field : expected) {
@@ -158,7 +159,12 @@ public final class AuthorizationRequestPolicy extends OncePerRequestFilter {
             var flow = new AuthorizationFlow(UUID.fromString(client.getId()), client.getClientId(), revision,
                     ClientCategory.valueOf(category), request.getRedirectUri(), request.getScopes(), start,
                     start.plus(policy.flowLifetime()), binding, false);
-            if (flow.enrolling()) nativeFlows.browser(flow);
+            var jkt = request.getAdditionalParameters().get("dpop_jkt");
+            NativeRequest.check(CodeIssuer.android(client) == (jkt != null) && (jkt == null || flow.enrolling()));
+            if (flow.enrolling()) {
+                var verified = nativeFlows.browser(flow).dpop();
+                NativeRequest.check(java.util.Objects.equals(jkt, verified == null ? null : verified.jkt()));
+            }
             request.setDetails(flow);
         } catch (IllegalArgumentException | com.khesam.authentication.domain.DeviceDenied invalid) {
             throw new OAuth2AuthorizationCodeRequestAuthenticationException(new OAuth2Error("invalid_request"), request);

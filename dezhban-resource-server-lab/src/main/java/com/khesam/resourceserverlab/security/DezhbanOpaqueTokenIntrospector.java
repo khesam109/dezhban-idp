@@ -1,6 +1,7 @@
 package com.khesam.resourceserverlab.security;
 
 import com.khesam.resourceserverlab.config.BankingApiProperties;
+import com.khesam.dpop.ProofVerifier.Proof;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -38,9 +39,16 @@ public final class DezhbanOpaqueTokenIntrospector implements OpaqueTokenIntrospe
     }
 
     @Override public OAuth2AuthenticatedPrincipal introspect(String token) {
+        return introspect(token, null);
+    }
+
+    OAuth2AuthenticatedPrincipal introspect(String token, Proof proof) {
         try {
             // Phase 13 rejects chunked forms. Pre-encode once to obtain the exact byte length.
-            byte[] form = ("token=" + URLEncoder.encode(token, UTF_8)).getBytes(UTF_8);
+            // Only locally verified claims enter this private back channel. No forwarding headers.
+            var tuple = proof == null ? "" : "&dpop_jkt=" + proof.jkt() + "&dpop_jti_digest="
+                    + proof.digest() + "&dpop_iat=" + proof.issued();
+            byte[] form = ("token=" + URLEncoder.encode(token, UTF_8) + tuple).getBytes(UTF_8);
             if (token.length() > 12_288 || form.length > 16_384) throw new BadOpaqueTokenException("Invalid bearer");
             return client.post().uri(api.endpoint())
                     .headers(headers -> headers.setBasicAuth(api.id(), api.secret()))
@@ -55,7 +63,7 @@ public final class DezhbanOpaqueTokenIntrospector implements OpaqueTokenIntrospe
                         require(response.getHeaders().getContentLength() <= MAX_RESPONSE);
                         byte[] body = response.getBody().readNBytes(MAX_RESPONSE + 1);
                         require(body.length <= MAX_RESPONSE);
-                        return principal(JSON.readTree(body));
+                        return principal(JSON.readTree(body), proof);
                     });
         } catch (BadOpaqueTokenException inactive) {
             throw inactive;
@@ -66,7 +74,7 @@ public final class DezhbanOpaqueTokenIntrospector implements OpaqueTokenIntrospe
         }
     }
 
-    private OAuth2AuthenticatedPrincipal principal(JsonNode response) {
+    private OAuth2AuthenticatedPrincipal principal(JsonNode response, Proof proof) {
         require(response.isObject() && response.path("active").isBoolean());
         if (!response.get("active").asBoolean()) {
             require(response.size() == 1);
@@ -76,7 +84,13 @@ public final class DezhbanOpaqueTokenIntrospector implements OpaqueTokenIntrospe
         var audience = response.path("aud");
         if (audience.isArray() && audience.size() == 1) audience = audience.get(0);
         require(audience.isString() && api.audience().equals(audience.asString()));
-        require("Bearer".equalsIgnoreCase(text(response, "token_type")));
+        if (proof == null) {
+            require("Bearer".equalsIgnoreCase(text(response, "token_type")) && !response.has("cnf"));
+        } else {
+            var cnf = response.path("cnf");
+            require("DPoP".equalsIgnoreCase(text(response, "token_type")) && cnf.size() == 1
+                    && proof.jkt().equals(text(cnf, "jkt")));
+        }
         String subject = uuid(response, "sub");
         String jti = uuid(response, "jti");
         String clientId = text(response, "client_id");

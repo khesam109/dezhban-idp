@@ -51,6 +51,7 @@ abstract class HttpsCodeLab extends HttpsBrowserLab {
                 "-jar", jar.toString(), "--server.port=" + port, "--server.ssl.key-store=" + temp.resolve("https.p12").toUri(),
                 "--spring.ssl.bundle.jks.dezhban.truststore.location=" + temp.resolve("https.p12").toUri(),
                 "--spring.ssl.bundle.jks.dezhban.truststore.type=PKCS12",
+                "--banking.dpop-origin=https://127.0.0.1:" + port,
                 "--banking.issuer=" + base, "--banking.audience=" + audience, "--banking.id=" + apiId);
         // The child has no access to credentials from the parent's environment.
         process.environment().clear();
@@ -115,17 +116,24 @@ abstract class HttpsCodeLab extends HttpsBrowserLab {
     }
 
     String verify(HttpResponse<String> response, String clientId, String scope, UUID subject, boolean renewable) throws Exception {
+        return verify(response, clientId, scope, subject, renewable, null);
+    }
+
+    String verify(HttpResponse<String> response, String clientId, String scope, UUID subject,
+                  boolean renewable, String jkt) throws Exception {
         assertThat(response.statusCode()).as("token response").isEqualTo(200);
         var result = new JsonMapper().readTree(response.body());
         assertThat(result.has("refresh_token")).isEqualTo(renewable);
         assertThat(result.has("id_token")).isFalse();
-        assertThat(result.get("token_type").asString()).isEqualToIgnoringCase("bearer");
+        assertThat(result.get("token_type").asString()).isEqualToIgnoringCase(jkt == null ? "Bearer" : "DPoP");
         var jwt = SignedJWT.parse(result.get("access_token").asString());
         assertThat(jwt.getHeader().getAlgorithm().getName()).isEqualTo("RS256");
         assertThat(jwt.getHeader().getKeyID()).isEqualTo("jwt-test");
         assertThat(jwt.getHeader().getType().toString()).isEqualTo("at+jwt");
         assertThat(jwt.verify(new RSASSAVerifier(verificationKey))).isTrue();
         var claims = jwt.getJWTClaimsSet();
+        if (jkt == null) assertThat(claims.getClaim("cnf")).isNull();
+        else assertThat(claims.getJSONObjectClaim("cnf")).containsExactlyEntriesOf(Map.of("jkt", jkt));
         assertThat(claims.getIssuer()).isEqualTo(base);
         assertThat(claims.getAudience()).containsExactly("urn:test:api");
         assertThat(claims.getSubject()).isEqualTo(subject.toString());

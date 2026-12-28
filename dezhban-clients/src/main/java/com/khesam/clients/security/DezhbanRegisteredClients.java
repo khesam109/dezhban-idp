@@ -22,15 +22,19 @@ public final class DezhbanRegisteredClients implements RegisteredClientRepositor
     public static final String CATEGORY = "dezhban.registration.category";
 
     public static final String RENEWING = "dezhban.registration.renewing";
+    private final Optional<AndroidPilot> android;
     private final Optional<RenewalPilot> pilot;
     private final OracleClientRegistry registry;
 
-    public DezhbanRegisteredClients(OracleClientRegistry registry, Optional<RenewalPilot> pilot) {
+    public DezhbanRegisteredClients(OracleClientRegistry registry, Optional<RenewalPilot> pilot, Optional<AndroidPilot> android) {
+        this.android = android;
         this.pilot = pilot;
         this.registry = registry;
     }
 
     private boolean exposed(Registration row) {
+        if (android.filter(p -> p.clientId().equals(row.clientId())).isPresent())
+            return android.get().admits(row);
         return row.refresh() == null || pilot.filter(p -> p.admits(row)).isPresent();
     }
 
@@ -63,7 +67,8 @@ public final class DezhbanRegisteredClients implements RegisteredClientRepositor
                 .redirectUris(values -> values.addAll(row.redirects()))
                 .scopes(values -> values.addAll(row.scopes()))
                 .clientSettings(ClientSettings.builder().requireProofKey(!machine)
-                        .setting(RENEWING, row.refresh() != null && pilot.orElseThrow().issuing())
+                        .setting(RENEWING, row.refresh() != null && (row.method().equals("none")
+                                ? android.orElseThrow().issuing() : pilot.orElseThrow().issuing()))
                         .setting(REVISION, row.version()).setting(CATEGORY, row.category().name())
                         .requireAuthorizationConsent(Boolean.TRUE.equals(row.consent())).build())
                 .tokenSettings(tokens.build());

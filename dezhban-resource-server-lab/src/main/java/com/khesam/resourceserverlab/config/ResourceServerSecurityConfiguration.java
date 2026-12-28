@@ -1,6 +1,7 @@
 package com.khesam.resourceserverlab.config;
 
 import com.khesam.resourceserverlab.security.BearerFailureHandler;
+import com.khesam.resourceserverlab.security.DpopFilter;
 import com.khesam.resourceserverlab.security.DezhbanOpaqueTokenIntrospector;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -15,7 +16,6 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.server.resource.BearerTokenErrors;
-import org.springframework.security.oauth2.server.resource.introspection.OpaqueTokenIntrospector;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
@@ -41,14 +41,15 @@ class ResourceServerSecurityConfiguration {
                 .followRedirects(HttpClient.Redirect.NEVER).connectTimeout(api.connectTimeout()).build();
     }
 
-    @Bean OpaqueTokenIntrospector introspector(HttpClient transport, BankingApiProperties api) {
+    @Bean DezhbanOpaqueTokenIntrospector introspector(HttpClient transport, BankingApiProperties api) {
         var factory = new JdkClientHttpRequestFactory(transport);
         factory.setReadTimeout(api.responseTimeout());
         var client = RestClient.builder().requestFactory(factory).build();
         return new DezhbanOpaqueTokenIntrospector(api, client, Clock.systemUTC());
     }
 
-    @Bean SecurityFilterChain api(HttpSecurity http, OpaqueTokenIntrospector introspector,
+    @Bean SecurityFilterChain api(HttpSecurity http, DezhbanOpaqueTokenIntrospector introspector,
+                                 @Value("${banking.dpop-origin:}") String origin,
                                  @Value("${server.ssl.enabled:false}") boolean https) throws Exception {
         if (!https) throw new IllegalStateException("The banking lab requires direct HTTPS");
         var entryPoint = new BearerFailureHandler();
@@ -67,6 +68,7 @@ class ResourceServerSecurityConfiguration {
                         .requestMatchers(GET, "/api/transactions").hasAuthority("SCOPE_transactions.read")
                         .requestMatchers(POST, "/api/transfers").authenticated()
                         .anyRequest().denyAll())
+                .addFilterBefore(new DpopFilter(origin, introspector), BearerTokenAuthenticationFilter.class)
                 .oauth2ResourceServer(resource -> resource
                         .authenticationConverter(request -> {
                             // All three lab operations have empty inputs. Refuse ambiguous credential

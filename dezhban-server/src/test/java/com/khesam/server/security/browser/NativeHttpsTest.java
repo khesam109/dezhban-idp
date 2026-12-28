@@ -92,7 +92,7 @@ class NativeHttpsTest extends NativeLab {
                 "grants/012a-native/sql/02-table", "clients/013-introspectors/sql/01-table",
                 "clients/013-introspectors/sql/03-client-ids", "grants/013-lifecycle/sql/01-table", "grants/015-consent/sql/01-tables",
                 "grants/015-consent/sql/03-link", "grants/016a-refresh/sql/01-tables",
-                "grants/016a-refresh/sql/04-generation", "clients/010-clients/sql/03-grant", "access/009-access/sql/05-oauth-scope", "native/local",
+                "grants/016a-refresh/sql/04-generation", "grants/016c-dpop/sql/01-columns", "clients/010-clients/sql/03-grant", "access/009-access/sql/05-oauth-scope", "native/local",
                 "grants/012a-native/sql/05-evidence", "grants/015-consent/sql/06-views")) {
             var path = (file.startsWith("native/") ? "" : "db/changelog/") + file + ".sql";
             var sql = new ClassPathResource(path).getContentAsString(UTF_8).replace("WITH READ ONLY", "");

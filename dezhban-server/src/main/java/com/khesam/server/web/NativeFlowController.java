@@ -38,7 +38,7 @@ final class NativeFlowController {
                 || http.getHeader("Authorization") != null || http.getHeader("Cookie") != null
                 || http.getHeader("Transfer-Encoding") != null || http.getContentType() == null
                 || !"application/x-www-form-urlencoded".equalsIgnoreCase(http.getContentType().split(";",2)[0].trim())
-                || http.getContentLengthLong() < 1 || http.getContentLengthLong() > 98304) {
+                || http.getContentLengthLong() < 1 || http.getContentLengthLong() > 196608) {
             return ResponseEntity.status(403).build();
         }
         var source = throttle.admit("native", http.getRemoteAddr(), limit);
@@ -52,7 +52,7 @@ final class NativeFlowController {
                 case "prepare" -> ResponseEntity.ok(service.prepare(request));
                 case "attest" -> {
                     service.attest(form.id(), request, v.get("installation_key"), v.get("evidence"),
-                            v.get("installation_signature"));
+                            v.get("installation_signature"), v.get("dpop_key"), v.get("dpop_evidence"));
                     yield ResponseEntity.noContent().build();
                 }
                 case "challenge" -> ResponseEntity.ok(service.challenge(form.id(), request, source,

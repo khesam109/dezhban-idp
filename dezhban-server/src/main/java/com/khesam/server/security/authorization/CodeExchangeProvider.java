@@ -24,9 +24,11 @@ public final class CodeExchangeProvider implements AuthenticationProvider {
     private final JwtGenerator generator;
     private final String keyId;
     private final RefreshExchangeProvider renewal;
+    private final AndroidExchange android;
 
     public CodeExchangeProvider(GrantStore store, CodeLookup lookup, DelegationDecision decision,
-                                JwtGenerator generator, String keyId, RefreshExchangeProvider renewal) {
+                                JwtGenerator generator, String keyId, RefreshExchangeProvider renewal, AndroidExchange android) {
+        this.android = android;
         this.renewal = renewal;
         this.store = store;
         this.lookup = lookup;
@@ -53,13 +55,17 @@ public final class CodeExchangeProvider implements AuthenticationProvider {
                 || !grant.redirect().equals(request.getRedirectUri()) || !settings.isRequireProofKey()
                 || !client.getClientAuthenticationMethods().contains(caller.getClientAuthenticationMethod())
                 || !CodeIssuer.supported(client, grant.redirect())) throw invalid();
+        boolean bound = CodeIssuer.android(client);
+        if (bound != (row.binding() != null) || bound != AndroidExchange.REQUEST.isBound()
+                || !Long.valueOf(grant.revision()).equals(settings.getSetting(DezhbanRegisteredClients.REVISION))) throw invalid();
+        var proof = bound ? new GrantStore.Possession(row.binding().jkt(),
+                android.claim(grant.registration(), row.binding())) : null;
         if (row.consumed()) {
-            store.replay(grant.id(), request.getCode());
+            store.replay(grant.id(), request.getCode(), proof);
             throw invalid();
         }
-        if (!Long.valueOf(grant.revision()).equals(settings.getSetting(DezhbanRegisteredClients.REVISION))) throw invalid();
         var source = lookup.restore(client, request.getCode(), row);
-        if (client.getAuthorizationGrantTypes().contains(AuthorizationGrantType.REFRESH_TOKEN)) {
+        if (!bound && client.getAuthorizationGrantTypes().contains(AuthorizationGrantType.REFRESH_TOKEN)) {
             if (renewal == null) throw invalid();
             return renewal.open(request, source, grant);
         }
@@ -81,7 +87,12 @@ public final class CodeExchangeProvider implements AuthenticationProvider {
         // JWT NumericDates are encoded in whole seconds. Store exactly what the verifier sees.
         var candidate = new GrantStore.Access(UUID.fromString((String) access.getClaims().get("jti")), keyId,
                 access.getToken().getIssuedAt().truncatedTo(SECONDS), access.getToken().getExpiresAt().truncatedTo(SECONDS));
-        if (!store.redeem(grant.id(), request.getCode(), candidate)) throw invalid();
+        if (!store.redeem(grant.id(), request.getCode(), candidate, proof)) throw invalid();
+        if (bound) {
+            var jwt = response.getAccessToken();
+            return new OAuth2AccessTokenAuthenticationToken(client, caller, new OAuth2AccessToken(
+                    OAuth2AccessToken.TokenType.DPOP, jwt.getTokenValue(), jwt.getIssuedAt(), jwt.getExpiresAt(), jwt.getScopes()));
+        }
         return response;
     }
 
