@@ -10,6 +10,10 @@ public interface Accounts {
     Optional<AccountView> findByUsername(String username);
     /** Hold the account write lock until the calling transaction completes. */
     AccountView lockForDecision(long id);
+    /** Lock by immutable public identity without loading a stale entity before the wait. */
+    Optional<AccountView> lockMobile(UUID subject);
+    /** Caller must first prove the suspension against the locked version and cutoff. */
+    Optional<AccountView> restoreMobile(long id, long expectedVersion);
     AccountView activate(long id, long expectedVersion);
     AccountView suspend(long id, long expectedVersion);
     AccountView invalidateEvidence(long id, long expectedVersion);

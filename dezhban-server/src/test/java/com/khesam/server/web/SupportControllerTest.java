@@ -23,7 +23,7 @@ class SupportControllerTest {
     @Test void neverReleaseAnAccountIfItsAuditFails() {
         var controller = controller(new MobileAccountReads() {
             public Decision lookup(Operator operator, UUID id) {
-                return new Decision(Outcome.ALLOWED, new Account(id, true, List.of()));
+                return new Decision(Outcome.ALLOWED, new Account(id, true, List.of()), 1L);
             }
 
             public void record(UUID id, Operator operator, UUID subject, Outcome outcome) {
@@ -41,7 +41,7 @@ class SupportControllerTest {
         var events = new HashSet<UUID>();
         var controller = controller(new MobileAccountReads() {
             public Decision lookup(Operator operator, UUID id) {
-                return new Decision(Outcome.DENIED, null);
+                return new Decision(Outcome.DENIED, null, null);
             }
 
             public void record(UUID id, Operator operator, UUID subject, Outcome outcome) {

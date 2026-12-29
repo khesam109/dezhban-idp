@@ -19,7 +19,10 @@ WHERE G.ID = :id AND C.ID = :registration AND C.VERSION = :revision
   AND E.METHOD = 'HARDWARE_TOKEN' AND A.STATUS = 'ACTIVE'
   -- A certificate status response can expire while this request waits behind another writer.
   AND :trustedUntil > SYSTIMESTAMP
-  AND G.AUTHENTICATED_AT <= :issued AND :issued <= SYSTIMESTAMP AND :expires > SYSTIMESTAMP
+  -- The signed JWT iat identifies a whole second. A fractional proof in that same
+  -- second is valid. Keep the database clock and account cutoffs at full precision.
+  AND G.AUTHENTICATED_AT < :issued + INTERVAL '1' SECOND
+  AND G.AUTHENTICATED_AT <= SYSTIMESTAMP AND :issued <= SYSTIMESTAMP AND :expires > SYSTIMESTAMP
   AND :expires <= :issued + NUMTODSINTERVAL(C.ACCESS_TOKEN_TTL_SECONDS, 'SECOND')
   AND :expires <= G.AUTHENTICATED_AT + NUMTODSINTERVAL(P.REFRESH_ABSOLUTE_SECONDS, 'SECOND')
   AND NOT EXISTS (SELECT 1 FROM DEZHBAN.OAUTH_ACCESS_TOKEN T

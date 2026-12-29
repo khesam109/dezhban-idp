@@ -15,9 +15,10 @@ public interface MobileAccountReads {
         public Account { roles = List.copyOf(roles); }
     }
     enum Outcome { ALLOWED, NOT_FOUND, DENIED }
-    record Decision(Outcome outcome, Account account) {
+    record Decision(Outcome outcome, Account account, Long version) {
         public Decision {
-            if ((outcome == Outcome.ALLOWED) != (account != null)) throw new IllegalArgumentException();
+            if ((outcome == Outcome.ALLOWED) != (account != null) || (account == null) != (version == null))
+                throw new IllegalArgumentException();
         }
     }
 

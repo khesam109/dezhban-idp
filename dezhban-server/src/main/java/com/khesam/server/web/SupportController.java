@@ -56,6 +56,8 @@ final class SupportController {
             case NOT_FOUND -> 404;
             case DENIED -> 403;
         };
-        return ResponseEntity.status(status).header("X-Request-Id", id.toString()).body(decision.account());
+        var result = ResponseEntity.status(status).header("X-Request-Id", id.toString());
+        if (decision.version() != null) result.header("X-Account-Version", decision.version().toString());
+        return result.body(decision.account());
     }
 }

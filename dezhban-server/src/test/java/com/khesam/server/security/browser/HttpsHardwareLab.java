@@ -32,6 +32,7 @@ abstract class HttpsHardwareLab extends HttpsCodeLab {
     int port;
     String renewalClient;
     String adminClient;
+    String controlClient;
     boolean issuing = true;
 
     /** Only the TLS transport is synthetic. Use the real HTTP client and response correlation logic. */
@@ -82,6 +83,7 @@ abstract class HttpsHardwareLab extends HttpsCodeLab {
                             "spring.datasource.password", System.getenv("DEZHBAN_MIGRATION_PASSWORD")))));
         }
         String web = format == Format.RAW_RSA ? "hardware,authorization-code,token-lifecycle" : "hardware,authorization-lab";
+        if (!offline && controlClient != null) properties.put("dezhban.admin.control-client-id", controlClient);
         if (!offline && adminClient != null) properties.put("dezhban.admin.client-id", adminClient);
         if (!offline && renewalClient != null) {
             web += ",authorization-consent";

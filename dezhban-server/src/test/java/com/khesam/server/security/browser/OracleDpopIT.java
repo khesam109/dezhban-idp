@@ -144,17 +144,29 @@ class OracleDpopIT extends NativeLab {
         return "grant_type=refresh_token&client_id=" + client + "&refresh_token=" + secret;
     }
 
-    private HttpResponse<String> signIn(String name) throws Exception {
+    private record Device(String handle, KeyPair credential) {
+        @Override public String toString() { return "Device[redacted]"; }
+    }
+
+    private Device enrollDevice(String name) throws Exception {
         var pending = pending(name, subject, client, SCOPE);
         var confirmation = nativePost("confirm", pending.confirmation());
         assertThat(confirmation.statusCode()).isEqualTo(200);
         var handle = JSON.readTree(confirmation.body()).get("device_handle").asString();
-        var login = "client_id=" + client + "&scope=" + SCOPE + "&device_handle=" + handle;
+        return new Device(handle, pending.key());
+    }
+
+    private HttpResponse<String> signIn(String name) throws Exception {
+        return signIn(enrollDevice(name));
+    }
+
+    private HttpResponse<String> signIn(Device device) throws Exception {
+        var login = "client_id=" + client + "&scope=" + SCOPE + "&device_handle=" + device.handle();
         var installation = pair();
-        var f = begin(installation, login, pending.key());
+        var f = begin(installation, login, device.credential());
         var bound = login + "&flow_id=" + f.flow();
         var challenge = start(f, installation, bound, "");
-        var signature = sign(pending.key(), fields("authenticate", challenge.transcript()));
+        var signature = sign(device.credential(), fields("authenticate", challenge.transcript()));
         return postToken("grant_type=" + ClientPolicy.NATIVE_GRANT + "&" + bound + "&challenge_id=" + challenge.id()
                 + "&credential_signature=" + signature + "&installation_signature="
                 + sign(installation, fields("installation", challenge.transcript(), signature, "", "", "")), null);
@@ -244,7 +256,7 @@ class OracleDpopIT extends NativeLab {
         assertThat(proofs.claim(jkt, proof, now)).isFalse();
     }
 
-    private void journey(String name) throws Exception {
+    private void journey(String name, Accounts accounts, TransactionTemplate tx) throws Exception {
         var initial = signIn(name);
         var r0 = refresh(initial);
         online(initial, true);
@@ -292,7 +304,20 @@ class OracleDpopIT extends NativeLab {
         assertThat(send(revoke, form, null, proof(key, revoke, nonce, null)).statusCode()).isEqualTo(200);
         online(signedIn, false);
 
-        var revoked = signIn(name);
+        // Preserve the key and grant. Only the mobile account cutoff changes.
+        var existing = enrollDevice(name);
+        var held = signIn(existing);
+        var account = accounts.findBySubject(subject).orElseThrow();
+        var suspended = accounts.suspend(account.id(), account.version());
+        online(held, false);
+        tx.executeWithoutResult(status -> {
+            accounts.lockMobile(subject).orElseThrow();
+            accounts.restoreMobile(account.id(), suspended.version()).orElseThrow();
+        });
+        online(held, false);
+        assertThat(exchange(renewal(refresh(held))).statusCode()).isEqualTo(400);
+
+        var revoked = signIn(existing);
         var secret = refresh(revoked);
         var device = proofs.mobile(ownerId, secret).orElseThrow().grant().proof().authenticator();
         assertThat(audit.update(sql("refresh/revoke-factor"), device)).isOne();
@@ -339,14 +364,15 @@ class OracleDpopIT extends NativeLab {
             proofs = app.getBean(DpopStore.class);
             var registered = app.getBean(RegisteredClientRepository.class).findByClientId(client);
             ownerId = new RefreshStore.Owner(UUID.fromString(registered.getId()), 2);
-            if (System.getProperty("banking.lab.jar") == null) journey(name);
+            var tx = new TransactionTemplate(app.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+            if (System.getProperty("banking.lab.jar") == null) journey(name, accounts, tx);
             else {
                 int apiPort = freePort();
                 bank = "https://127.0.0.1:" + apiPort + "/api/accounts";
                 var process = startLab(apiPort, credential, "urn:test:api", apiId);
                 try {
                     ready(apiPort, process);
-                    journey(name);
+                    journey(name, accounts, tx);
                 } finally {
                     process.destroyForcibly().waitFor();
                 }

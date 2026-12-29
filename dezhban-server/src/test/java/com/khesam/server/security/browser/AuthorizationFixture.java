@@ -19,6 +19,7 @@ final class AuthorizationFixture {
     static final String CALLBACK = "https://app.example.org/callback";
     private final UUID id = UUID.randomUUID();
     final String client;
+    enum Support { READ, CONTROL }
     final String scope;
     final String role = "R_" + id.toString().replace("-", "").toUpperCase(Locale.ROOT);
     private final ClientPublisher operator;
@@ -34,17 +35,27 @@ final class AuthorizationFixture {
     }
 
     AuthorizationFixture(JdbcTemplate audit, long user, ClientCategory category, String secret, String clientId) throws IOException {
-        this(audit, user, category, secret, clientId, false);
+        this(audit, user, category, secret, clientId, null);
     }
 
     AuthorizationFixture(JdbcTemplate audit, long user, ClientCategory category, String secret, String clientId,
-                         boolean support) throws IOException {
-        scope = support ? "dezhban.accounts.read" : "fixture." + id;
+                         Support operation) throws IOException {
+        boolean support = operation != null;
+        scope = switch (operation) {
+            case READ -> "dezhban.accounts.read";
+            case CONTROL -> "dezhban.accounts.control";
+            case null -> "fixture." + id;
+        };
+        var permission = switch (operation) {
+            case READ -> "MOBILE_ACCOUNT_READ";
+            case CONTROL -> "MOBILE_ACCOUNT_CONTROL";
+            case null -> "P_" + role;
+        };
         client = clientId == null ? "app-" + id : clientId;
         this.category = category;
         operator = new ClientPublisher(audit.getDataSource(), Clock.systemUTC());
         owner = new NamedParameterJdbcTemplate(audit);
-        var params = Map.of("scope", scope, "roleCode", role, "permission", support ? "MOBILE_ACCOUNT_READ" : "P_" + role,
+        var params = Map.of("scope", scope, "roleCode", role, "permission", permission,
                 "actor", "test-operator", "userId", user, "userType", category == ClientCategory.SOKAN ? "SOKAN_USER" : "MOBILE_USER");
         if (support) {
             for (String file : List.of("refresh/permission", "admin/scope", "refresh/link-scope"))

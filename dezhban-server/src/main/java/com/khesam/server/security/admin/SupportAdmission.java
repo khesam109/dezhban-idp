@@ -16,7 +16,12 @@ public final class SupportAdmission extends OncePerRequestFilter {
     private final BrowserThrottle sources;
     private final URI issuer;
 
-    public SupportAdmission(Clock clock, String issuer) {
+    private final String path;
+    private final int bodyLimit;
+
+    public SupportAdmission(Clock clock, String issuer, String path, int bodyLimit) {
+        this.path = path;
+        this.bodyLimit = bodyLimit;
         this.sources = new BrowserThrottle(clock);
         this.issuer = AuthorizationRequestPolicy.issuer(issuer);
     }
@@ -32,10 +37,10 @@ public final class SupportAdmission extends OncePerRequestFilter {
         var headers = Collections.list(request.getHeaders("Authorization"));
         if (!AuthorizationRequestPolicy.matchesOrigin(issuer, request)
                 || request.getDispatcherType() != DispatcherType.REQUEST
-                || !"/admin/accounts/lookup".equals(request.getRequestURI())
+                || !path.equals(request.getRequestURI())
                 || request.getQueryString() != null || request.getHeader("Cookie") != null
                 || headers.size() > 1 || (!headers.isEmpty() && headers.getFirst().contains(","))
-                || request.getContentLengthLong() < 0 || request.getContentLengthLong() > 128
+                || request.getContentLengthLong() < 0 || request.getContentLengthLong() > bodyLimit
                 || request.getHeader("Transfer-Encoding") != null
                 || !"application/x-www-form-urlencoded".equalsIgnoreCase(request.getContentType())) {
             response.setStatus(400);
