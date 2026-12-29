@@ -1,6 +1,6 @@
 # Phase 17C · Grant and revoke mobile roles from Sokan
 
-**Database proposal for review** · Based on [Phase 17B](17b-walkthrough.md) at `ac29969`. No schema, privilege or application changes have been applied.
+**Approved design** · Based on [Phase 17B](17b-walkthrough.md) at `ac29969`. See the [implementation walkthrough](17c-walkthrough.md) for the code, Oracle scripts, tests and operating instructions.
 
 ## 1. What an operator can do
 
@@ -94,9 +94,9 @@ Issued JWT claims remain fixed. Old evidence fails on the next guarded session u
 
 **Interaction with suspension.** [Restore checks the exact suspension version and cutoff](../../dezhban-access/src/main/resources/access/support-suspension.sql). Updating either while disabled would invalidate the receipt. For an urgent removal during a proven support suspension, keep the account disabled and use a reviewed owner transaction locking the account and closing only the exact assignment. Preserve the suspension version and cutoff. Restoration already advances the cutoff. Never grant during a hold. For enabled mobile accounts retire the old standalone assignment scripts from routine use before rollout. Exceptional offline edits must also serialize against the account and advance its version and cutoff atomically. The Phase 09 assignment login alone lacks these privileges.
 
-## 5. Migration and acceptance criteria for approval
+## 5. Migration and acceptance criteria
 
-After approval, use separate Oracle SQL files and an XML Liquibase changelog after 17B. Order the objects as tables, constraints, indexes, result view, procedure, then grants. Verify procedure compilation before enabling access. Provision the operator permission, scope, registration, assignments and reviewed policies separately. No backfill or default business role. Disable the endpoint and revoke runtime privileges first on rollback. Reverse dependencies only on an empty installation. Preserve policy and decision data on a used system.
+Use separate Oracle SQL files and an XML Liquibase changelog after 17B. Order the objects as tables, constraints, indexes, result view, procedure, then grants. Verify procedure compilation before enabling access. Provision the operator permission, scope, registration, assignments and reviewed policies separately. No backfill or default business role. Disable the endpoint and revoke runtime privileges first on rollback. Reverse dependencies only on an empty installation. Preserve policy and decision data on a used system.
 
 | Scenario | Required observation |
 |---|---|
@@ -107,4 +107,4 @@ After approval, use separate Oracle SQL files and an XML Liquibase changelog aft
 | Audit insert failure or unchanged cutoff | Assignment, cutoff and version all roll back. |
 | Revoke then regrant before JWT expiry | Test the old session, code, access token and refresh family, including the same microsecond boundary. Only fresh evidence can exercise newly eligible scopes. |
 
-**Approval requested** for the two tables, restricted procedure and receipt view, single-operator policy on enabled mobile accounts, and fresh login on every applied role change. Client administration remains in [Phase 17D](17a-sokan-administration.md).
+Client administration remains in [Phase 17D](17a-sokan-administration.md).

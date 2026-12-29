@@ -4,6 +4,8 @@ A customer reports that a feature is missing. A support case already identifies 
 
 **Policy decision.** A reviewed support operator may look up **any mobile subject**. This assumes one organization with a common support team. There is no case, tenant or branch restriction. Leave the feature disabled if that assumption does not hold. The [database review](17a-sokan-administration.md) explains what the audit can prove.
 
+**Later response fields.** Phase 17B adds the account version header. [Phase 17C](17c-walkthrough.md#2-try-one-change) adds a decimal string named `assignmentId` to each role for exact revocation. The sample below shows the original 17A response.
+
 ## 1. Follow one request
 
 | Time | Browser and Sokan backend | Dezhban |
