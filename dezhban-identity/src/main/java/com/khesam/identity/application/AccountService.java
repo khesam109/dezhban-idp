@@ -92,6 +92,13 @@ class AccountService implements Accounts {
         // Serialize this check with primary-contact changes using the same parent lock.
         var user = users.findLockedById(id).orElseThrow(() -> new IdentityException(NOT_FOUND));
         IdentityPolicy.checkVersion(user.view().version(), expectedVersion);
+        checkActivation(id, user);
+        user.activate();
+        users.flush();
+        return user.view();
+    }
+
+    private void checkActivation(long id, EndUserEntity user) {
         var profile = profiles.findById(id).orElseThrow(() -> new IdentityException(INVALID_IDENTITY));
         var mobile = contacts.findByUserIdAndTypeAndPrimaryContactTrue(id, ContactType.MOBILE)
                 .orElseThrow(() -> new IdentityException(PRIMARY_MOBILE_REQUIRED));
@@ -100,9 +107,32 @@ class AccountService implements Accounts {
             IdentityPolicy.evidence(profile.view().identityVerifiedAt(), now);
             IdentityPolicy.evidence(mobile.view().verifiedAt(), now);
         }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<AccountView> lockMobile(UUID subject) {
+        return users.findLockedBySubjectAndType(subject, AccountType.MOBILE_USER).map(EndUserEntity::view);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<AccountView> restoreMobile(long id, long expectedVersion) {
+        var user = current(id, expectedVersion);
+        var account = user.view();
+        if (account.type() != AccountType.MOBILE_USER || account.enabled() || account.notBefore() == null)
+            return Optional.empty();
+        try {
+            checkActivation(id, user);
+        } catch (IdentityException ineligible) {
+            // Expected refusal must leave the outer transaction able to record the conflict.
+            return Optional.empty();
+        }
+        // One dirty flush and version increment. Proof started during the hold must also expire.
+        user.invalidateBefore(cutoff());
         user.activate();
         users.flush();
-        return user.view();
+        return Optional.of(user.view());
     }
 
     @Override

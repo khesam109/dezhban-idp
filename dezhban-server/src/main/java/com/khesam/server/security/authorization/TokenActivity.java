@@ -9,7 +9,9 @@ import com.khesam.identity.api.*;
 import org.springframework.beans.factory.ObjectProvider;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import static com.khesam.clients.api.ClientPolicy.Proof.*;
 
 /** A bearer check has no browser session, browser idle timeout or authorization code deadline. */
@@ -50,6 +52,35 @@ public final class TokenActivity {
                         && clock.instant().isBefore(row.token().expires()));
     }
 
+    /** Carry the external trust deadline across a possible Oracle account lock wait. */
+    public record HardwareEvidence(Issued row, Instant trustedUntil) {
+        public boolean validAt(Instant now) {
+            var login = row.proof().authenticatedAt();
+            return !now.isBefore(login) && now.isBefore(login.plusSeconds(300))
+                    && now.isBefore(row.token().expires()) && now.isBefore(trustedUntil);
+        }
+    }
+
+    public Optional<HardwareEvidence> inspectHardware(String compact, String audience, String client, String scope) {
+        return verifier.find(compact, audience)
+                .filter(row -> row.familyValid() && row.consentValid() && row.binding() == null
+                        && row.client().equals(client) && row.scopes().equals(Set.of(scope))
+                        && "HARDWARE_TOKEN".equals(row.proof().method()))
+                .flatMap(row -> {
+                    var p = row.proof();
+                    return required(hardware).trustedUntil(new HardwarePrincipal(p.subject(), p.user(),
+                            p.authenticator(), p.authenticatedAt(), p.attempt(), p.correlation()))
+                            .map(deadline -> new HardwareEvidence(row, deadline));
+                }).filter(proof -> currentHardware(proof, null));
+    }
+
+    /** Local checks only. The caller must never wait for the remote validator under the target lock. */
+    public boolean currentHardware(HardwareEvidence evidence, String requiredPermission) {
+        var row = evidence.row();
+        return permitted(row, requiredPermission) && tokens.find(row.token().jti()).filter(row::equals).isPresent()
+                && evidence.validAt(clock.instant());
+    }
+
     private boolean trusted(Issued row) {
         var proof = row.proof();
         if (row.binding() != null) {
@@ -79,6 +110,10 @@ public final class TokenActivity {
     }
 
     private boolean permitted(Issued row) {
+        return permitted(row, null);
+    }
+
+    private boolean permitted(Issued row, String requiredPermission) {
         var p = row.proof();
         var account = accounts.findById(p.user()).orElse(null);
         var type = p.method().equals("HARDWARE_TOKEN") ? AccountType.SOKAN_USER : AccountType.MOBILE_USER;
@@ -93,6 +128,8 @@ public final class TokenActivity {
                 && f.userType() == type && f.status() == AuthenticatorStatus.ACTIVE && f.method().name().equals(p.method())
                 && (row.deviceVersion() == null || f.version() == row.deviceVersion()))) return false;
         var effective = permissions.evaluate(p.user(), p.subject(), p.authenticatedAt());
+        // The direct permission and scope mapping must come from the same access snapshot.
+        if (requiredPermission != null && !effective.permissions().contains(requiredPermission)) return false;
         return switch (p.method()) {
             case "PASSWORD" -> client.permitsDelegation(MOBILE_PASSWORD, row.redirect(), row.scopes(), effective);
             case "WEBAUTHN" -> client.permitsDelegation(MOBILE_WEBAUTHN, row.redirect(), row.scopes(), effective);

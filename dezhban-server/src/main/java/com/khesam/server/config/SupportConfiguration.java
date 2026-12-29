@@ -12,6 +12,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.oauth2.server.resource.introspection.OpaqueTokenIntrospector;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.savedrequest.NullRequestCache;
@@ -27,21 +28,27 @@ class SupportConfiguration {
     SecurityFilterChain supportApi(HttpSecurity http, TokenActivity activity, RegisteredClientRepository clients,
             Clock clock, @Value("${dezhban.authorization.issuer}") String issuer,
             @Value("${dezhban.admin.client-id}") String clientId) throws Exception {
+        return endpoint(http, clock, issuer, "/admin/accounts/lookup", 128,
+                new SupportIntrospector(activity, clients, clientId));
+    }
+
+    static SecurityFilterChain endpoint(HttpSecurity http, Clock clock, String issuer, String path, int bodyLimit,
+                                        OpaqueTokenIntrospector introspector) throws Exception {
         AuthenticationEntryPoint challenge = (request, response, error) -> {
             response.setHeader("WWW-Authenticate", "Bearer");
             response.setStatus(401);
         };
-        return http.securityMatcher("/admin/**")
+        return http.securityMatcher(path)
                 // A backend supplies an explicit bearer header. This chain rejects cookies and never saves a session.
                 .sessionManagement(m -> m.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(c -> c.requestCache(new NullRequestCache()))
                 .csrf(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
-                .addFilterBefore(new SupportAdmission(clock, issuer), SecurityContextHolderFilter.class)
+                .addFilterBefore(new SupportAdmission(clock, issuer, path, bodyLimit), SecurityContextHolderFilter.class)
                 .exceptionHandling(e -> e.authenticationEntryPoint(challenge))
                 .oauth2ResourceServer(r -> r.authenticationEntryPoint(challenge)
-                        .opaqueToken(o -> o.introspector(new SupportIntrospector(activity, clients, clientId))))
-                .authorizeHttpRequests(r -> r.requestMatchers(HttpMethod.POST, "/admin/accounts/lookup")
+                        .opaqueToken(o -> o.introspector(introspector)))
+                .authorizeHttpRequests(r -> r.requestMatchers(HttpMethod.POST, path)
                         .authenticated().anyRequest().denyAll())
                 .build();
     }

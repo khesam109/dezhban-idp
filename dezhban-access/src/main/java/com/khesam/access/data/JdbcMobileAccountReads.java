@@ -28,7 +28,7 @@ class JdbcMobileAccountReads implements MobileAccountReads {
 
     @Override
     public Decision lookup(Operator actor, UUID target) {
-        if (!actor.readScope()) return new Decision(Outcome.DENIED, null);
+        if (!actor.readScope()) return new Decision(Outcome.DENIED, null, null);
         var parameters = new MapSqlParameterSource()
                 .addValue("userId", actor.userId())
                 .addValue("subject", actor.subject().toString())
@@ -36,15 +36,16 @@ class JdbcMobileAccountReads implements MobileAccountReads {
                 .addValue("scope", SCOPE)
                 .addValue("target", target.toString());
         return jdbc.query(lookup, parameters, rows -> {
-            if (!rows.next()) return new Decision(Outcome.DENIED, null);
-            if (rows.getString("SUBJECT") == null) return new Decision(Outcome.NOT_FOUND, null);
+            if (!rows.next()) return new Decision(Outcome.DENIED, null, null);
+            if (rows.getString("SUBJECT") == null) return new Decision(Outcome.NOT_FOUND, null, null);
+            long version = rows.getLong("VERSION");
             boolean enabled = rows.getInt("ENABLED") == 1;
             var roles = new ArrayList<Role>();
             do {
                 String code = rows.getString("ROLE_CODE");
                 if (code != null) roles.add(new Role(code, rows.getString("STATUS")));
             } while (rows.next());
-            return new Decision(Outcome.ALLOWED, new Account(target, enabled, roles));
+            return new Decision(Outcome.ALLOWED, new Account(target, enabled, roles), version);
         });
     }
 
