@@ -1,10 +1,10 @@
 # Dezhban
 
-Dezhban is a Java authorization server reference built one phase at a time. **Phase 17A lets an authorized Sokan operator check one mobile account by subject UUID.** This read-only API, Android proof-bound access and both renewal pilots are off by default. The independent banking API checks every token online. No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
+Dezhban is a Java authorization server reference built one phase at a time. **Phase 17B adds Sokan suspension and restoration of mobile accounts.** Support lookups, account changes, Android proof-bound access and both renewal pilots are off by default. The independent banking API checks every token online. No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
 
 ## Start here
 
-- [Phase 17B database proposal](docs/phases/17b-account-controls.md) · Mobile account suspension and restoration. Awaiting approval.
+- [Phase 17B walkthrough](docs/phases/17b-walkthrough.md) · [Approved database design](docs/phases/17b-account-controls.md) · [HTTPS account control tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleAccountControlIT.java)
 - [Phase 17A walkthrough](docs/phases/17a-walkthrough.md) · [Database review](docs/phases/17a-sokan-administration.md) · [Audited Sokan lookup over HTTPS](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleAdminIT.java)
 - [Phase 16C walkthrough and debugger guide](docs/phases/16c-walkthrough.md) · [Approved database review](docs/phases/16c-android-dpop.md) · [Android HTTPS journey](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleDpopIT.java)
 - [Phase 16B walkthrough and debugger guide](docs/phases/16b-walkthrough.md) · [Approved database review](docs/phases/16b-refresh-http.md) · [Sokan HTTPS journey](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRenewalIT.java)
@@ -47,9 +47,21 @@ mvn clean verify
 
 The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and the H2 test profile disables schema validation. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
 
+## Phase 17B · Suspend and restore a mobile account
+
+The [lookup](docs/phases/17a-walkthrough.md) adds `X-Account-Version` to successful responses. A separately authorized Sokan backend sends that version and a unique command ID to `POST /admin/accounts/change`. Changes require a hardware login less than five minutes old. The reader retains the ordinary session policy. **Leave `dezhban.admin.control-client-id` unset to keep writes disabled.**
+
+An account and its [audit receipt](dezhban-access/src/main/resources/db/changelog/access/017b-account-change/changelog.xml) commit together. Only the exact suspension recorded by support can be restored. An unfinished enrollment stays disabled. Old authentication evidence stays invalid after restoration, including for online JWT inspection and Android renewal. The customer signs in again.
+
+Use the [walkthrough](docs/phases/17b-walkthrough.md) for client settings, request examples, rollback behavior and debugger exercises. With the [isolated Oracle test settings](#3-run-the-oracle-integration-test), run the end-to-end checks from the root.
+
+```sh
+mvn -pl dezhban-server -am test -Dtest=OracleAccountControlIT,OracleDpopIT -Dsurefire.failIfNoSpecifiedTests=false
+```
+
 ## Phase 17A · One Sokan support lookup
 
-An operator with `MOBILE_ACCOUNT_READ` can check any mobile account whose subject UUID they know. The response contains only the subject, enabled flag and assigned roles with their status. No role is granted automatically. **Leave `dezhban.admin.client-id` unset to keep the route closed.**
+An operator with `MOBILE_ACCOUNT_READ` can check any mobile account whose subject UUID they know. The response contains only the subject, enabled flag and assigned roles with their status. No role is granted automatically. **Leave `dezhban.admin.client-id` unset to keep the lookup route closed.**
 
 The dedicated confidential Sokan client can reuse a valid hardware login without a second prompt or consent screen. The panel backend sends a short-lived access token to `POST /admin/accounts/lookup`. Dezhban checks current trust and permissions and commits an audit record before returning data. The [walkthrough](docs/phases/17a-walkthrough.md) explains the limits of this relaxed policy, the [four migration changesets](dezhban-access/src/main/resources/db/changelog/access/017a-account-read/changelog.xml) and offline provisioning.
 
@@ -347,7 +359,7 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [16B · HTTP refresh](docs/phases/16b-walkthrough.md) | Sokan hardware login, explicit renewal consent, rotation and family revocation |
 | [16C · Android DPoP](docs/phases/16c-walkthrough.md) | Proof-bound API access, native renewal and shared replay protection |
 | [17A · support lookup](docs/phases/17a-walkthrough.md) | Local token introspection, Sokan session reuse and durable read audit |
-| [17B · account controls](docs/phases/17b-account-controls.md) | Proposed suspension, restoration and evidence invalidation |
+| [17B · account controls](docs/phases/17b-walkthrough.md) | Method security, suspension, restoration and evidence invalidation |
 | 17C–17D | Proposed role delegation and client administration |
 | 18–19 | Operational hardening and OpenID Connect |
 

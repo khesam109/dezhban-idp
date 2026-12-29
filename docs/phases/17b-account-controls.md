@@ -1,6 +1,6 @@
 # Phase 17B · Suspend and restore a mobile account
 
-**Database proposal for approval** · Based on [Phase 17A](17a-walkthrough.md) at `e52491f`. This branch contains documentation only.
+**Approved design** · Based on [Phase 17A](17a-walkthrough.md) at `e52491f`. See the [implementation walkthrough](17b-walkthrough.md) for the controls, tests and deployment procedure.
 
 ## 1. Decision
 
@@ -56,7 +56,7 @@ Common columns first. All columns are mandatory except the two result columns ma
 
 ### Migration and rollback
 
-After approval, add one XML include after [017a](../../dezhban-access/src/main/resources/db/changelog/access/017a-account-read/changelog.xml) in the [master](../../dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml). Supply separate Oracle SQL and XML changesets in this order.
+The [17B XML](../../dezhban-access/src/main/resources/db/changelog/access/017b-account-change/changelog.xml) follows [017a](../../dezhban-access/src/main/resources/db/changelog/access/017a-account-read/changelog.xml) in the [master](../../dezhban-server/src/main/resources/db/changelog/db.changelog-master.xml). The separate Oracle SQL files run in this order.
 
 1. Table, then primary key, retry uniqueness, checks and foreign keys.
 2. Actor and target indexes, then the restricted result view.
@@ -92,12 +92,10 @@ This is logical invalidation. It leaves grant history intact and avoids scanning
 4. Perform one versioned transition and insert its audit row in the same transaction. An unexpected insert or commit failure releases no success and must roll back the mutation. A missing target, stale state or final permission denial records its own decision without an account update. Return the decision after commit. No profile details appear in errors.
 5. The same retry key and same target, action, reason and expected version return the original decision ID and result, even if the account subsequently changed. The response is a historical receipt. A changed payload under that key conflicts. For simultaneous requests the unique constraint arbitrates a race across targets. Roll back the losing transaction before comparing receipts in a new transaction. A timeout with an uncertain commit is retried using the same key.
 
-## 5. Acceptance checks for the later implementation
+## 5. Acceptance checks
 
 - Prove a 17A reader cannot mutate accounts. Reject an old hardware proof carried by a fresh token. Check proof expiry during a lock wait and unavailable certificate status.
 - Exercise enabled, pending, independently disabled and Sokan targets. Require verified identity and primary mobile evidence on restore. Check an intervening account edit and mismatched suspension cutoff.
 - Race two operators at the same version. Verify one applied transition, safe duplicate retries, conflicting command reuse, and rollback of an account change on audit failure.
 - Keep a browser session, unspent code, bearer JWT and Android refresh credential across suspend and restore. Verify old evidence remains unusable, including at the same microsecond boundary. Confirm a fresh login succeeds and an independent Sokan account still works.
 - Rehearse upgrade from 17A, repeat migration, empty rollback, rollback refusal with retained decisions and runtime privileges on an isolated Oracle PDB.
-
-**Approval requested** for this schema, the support-only restoration rule, the separate control registration and five-minute hardware proof requirement for changes. No implementation or DDL is included in this review.
