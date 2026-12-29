@@ -99,7 +99,10 @@ public final class RefreshExchangeProvider implements AuthenticationProvider {
                                  OAuth2Authorization source, Instant absolute) {
         var ceiling = absolute.truncatedTo(SECONDS);
         Authentication user = source.getAttribute(Principal.class.getName());
-        if (!clock.instant().isBefore(ceiling) || !eligibility.permits(grant)
+        // Check the proof before signing, while the clock still has sub-second precision.
+        var checkedAt = clock.instant();
+        if (checkedAt.isBefore(grant.proof().authenticatedAt()) || !checkedAt.isBefore(ceiling)
+                || !eligibility.permits(grant)
                 || !(user.getPrincipal() instanceof HardwarePrincipal proof)) throw invalid();
 
         // No network calls under Oracle locks. An unavailable validator propagates as a

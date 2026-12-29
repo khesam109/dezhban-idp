@@ -78,6 +78,10 @@ class OracleRefreshIT extends HttpsBrowserLab {
 
     // Only the owner seeds synthetic hardware evidence. All transitions run as DEZHBAN_APP.
     private Fixture fixture(int authAge, String notice) throws Exception {
+        return fixture(authAge, notice, null);
+    }
+
+    private Fixture fixture(int authAge, String notice, Instant grantTime) throws Exception {
         var subject = randomUUID();
         audit.update(sql("access/new-user"), subject.toString(), subject.toString(), "SOKAN_USER");
         long user = audit.queryForObject(sql("access/user-id"), Long.class, subject.toString());
@@ -94,7 +98,7 @@ class OracleRefreshIT extends HttpsBrowserLab {
         var correlation = randomUUID();
         audit.update(sql("refresh/attempt"), attempt.toString(), user, factor, client.client, correlation.toString());
         audit.update(sql("refresh/session"), attempt.toString());
-        var now = Instant.now().truncatedTo(SECONDS);
+        var now = grantTime == null ? Instant.now().truncatedTo(SECONDS) : grantTime;
         var proof = new Proof(subject, user, factor, "HARDWARE_TOKEN", attempt, correlation, now.minusSeconds(authAge), false);
         var grant = new Grant(randomUUID(), policy.id(), client.client, 2, policy.audience(), proof, Set.of(client.scope),
                 CALLBACK, "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", now, now.plusSeconds(90));
@@ -127,6 +131,15 @@ class OracleRefreshIT extends HttpsBrowserLab {
 
     private Map<String, Object> state(Fixture f) throws Exception {
         return audit.queryForMap(sql("refresh/state"), f.grant.id().toString());
+    }
+
+    @Test void jwtNumericDateCanRepresentTheSameSecondAsAFractionalHardwareLogin() throws Exception {
+        var second = Instant.now().truncatedTo(SECONDS).minusSeconds(1);
+        var fixture = fixture(0, null, second.plusNanos(123_456_000));
+        var earlier = new Access(randomUUID(), "test", second.minusSeconds(1), second.plusSeconds(120));
+        assertThat(refresh.open(fixture.owner, fixture.grant, fixture.code, earlier, next(), eligibility)).isEmpty();
+        var same = new Access(randomUUID(), "test", second, second.plusSeconds(120));
+        assertThat(open(fixture, same).generation()).isZero();
     }
 
     @Test void overlapAndReplayOfAnOlderGeneration() throws Exception {
