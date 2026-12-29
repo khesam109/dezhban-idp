@@ -10,7 +10,7 @@ public interface MobileAccountReads {
 
     record Operator(long userId, UUID subject, Instant authenticatedAt, UUID registration, String client,
                     long version, UUID grant, UUID jti, boolean readScope) {}
-    record Role(String code, String status) {}
+    record Role(String code, String status, String assignmentId) {}
     record Account(UUID subject, boolean enabled, List<Role> roles) {
         public Account { roles = List.copyOf(roles); }
     }

@@ -317,6 +317,14 @@ class OracleDpopIT extends NativeLab {
         online(held, false);
         assertThat(exchange(renewal(refresh(held))).statusCode()).isEqualTo(400);
 
+        // Phase 17C uses this same cutoff without disabling the account or
+        // revoking the device. A valid DPoP proof cannot renew older evidence.
+        var beforeRoleChange = signIn(existing);
+        var current = accounts.findBySubject(subject).orElseThrow();
+        accounts.invalidateEvidence(current.id(), current.version());
+        online(beforeRoleChange, false);
+        assertThat(exchange(renewal(refresh(beforeRoleChange))).statusCode()).isEqualTo(400);
+
         var revoked = signIn(existing);
         var secret = refresh(revoked);
         var device = proofs.mobile(ownerId, secret).orElseThrow().grant().proof().authenticator();
