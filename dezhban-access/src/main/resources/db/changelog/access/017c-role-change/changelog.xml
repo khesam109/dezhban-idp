@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="017c-role-change-01-tables" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/01-tables.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/01-tables.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="017c-role-change-02-constraints" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/02-constraints.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/02-constraints.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="017c-role-change-03-indexes" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/03-indexes.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/03-indexes.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="017c-role-change-04-view" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/04-view.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/04-view.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="017c-role-change-05-procedure" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/05-procedure.sql" relativeToChangelogFile="true" splitStatements="false"/>
+        <sqlFile path="sql/check.sql" relativeToChangelogFile="true" splitStatements="false"/>
+        <rollback>
+            <sqlFile path="rollback/05-procedure.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="017c-role-change-06-runtime" author="dezhban" dbms="oracle">
+        <sqlFile path="sql/06-runtime.sql" relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/guard.sql" relativeToChangelogFile="true" splitStatements="false"/>
+            <sqlFile path="rollback/06-runtime.sql" relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

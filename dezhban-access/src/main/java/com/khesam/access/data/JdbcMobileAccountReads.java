@@ -43,7 +43,7 @@ class JdbcMobileAccountReads implements MobileAccountReads {
             var roles = new ArrayList<Role>();
             do {
                 String code = rows.getString("ROLE_CODE");
-                if (code != null) roles.add(new Role(code, rows.getString("STATUS")));
+                if (code != null) roles.add(new Role(code, rows.getString("STATUS"), rows.getString("ASSIGNMENT_ID")));
             } while (rows.next());
             return new Decision(Outcome.ALLOWED, new Account(target, enabled, roles), version);
         });

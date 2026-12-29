@@ -1,9 +1,10 @@
 # Dezhban
 
-Dezhban is a Java authorization server reference built one phase at a time. **Phase 17B adds Sokan suspension and restoration of mobile accounts.** Support lookups, account changes, Android proof-bound access and both renewal pilots are off by default. The independent banking API checks every token online. No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
+Dezhban is a Java authorization server reference built one phase at a time. **Phase 17C lets Sokan operators grant and revoke approved mobile roles.** Role delegation, support lookups, account changes, Android proof-bound access and both renewal pilots are off by default. The independent banking API checks every token online. No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
 
 ## Start here
 
+- [Phase 17C walkthrough](docs/phases/17c-walkthrough.md) · [Approved database design](docs/phases/17c-role-delegation.md) · [HTTPS role delegation tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRoleDelegationIT.java)
 - [Phase 17B walkthrough](docs/phases/17b-walkthrough.md) · [Approved database design](docs/phases/17b-account-controls.md) · [HTTPS account control tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleAccountControlIT.java)
 - [Phase 17A walkthrough](docs/phases/17a-walkthrough.md) · [Database review](docs/phases/17a-sokan-administration.md) · [Audited Sokan lookup over HTTPS](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleAdminIT.java)
 - [Phase 16C walkthrough and debugger guide](docs/phases/16c-walkthrough.md) · [Approved database review](docs/phases/16c-android-dpop.md) · [Android HTTPS journey](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleDpopIT.java)
@@ -47,6 +48,18 @@ mvn clean verify
 
 The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and the H2 test profile disables schema validation. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
 
+## Phase 17C · Manage mobile roles from Sokan
+
+A separately authorized Sokan backend can send one grant or revoke to `POST /admin/accounts/roles`. The [lookup](docs/phases/17a-walkthrough.md) now includes an exact decimal `assignmentId` for each role. Review that ID and the account version before revocation. A delayed request cannot remove a replacement assignment. **Leave `dezhban.admin.role-client-id` unset to keep the endpoint disabled.** The policy starts empty.
+
+Only an enabled mobile account belonging to a different verified person is eligible. Every applied change advances the account cutoff, requiring fresh sign-in on all devices. The operator needs a hardware proof under five minutes old, a dedicated registration and current permission. See the [walkthrough](docs/phases/17c-walkthrough.md) for provisioning, the [Oracle procedure](dezhban-access/src/main/resources/db/changelog/access/017c-role-change/sql/05-procedure.sql), transaction rollback and session behavior.
+
+Use the [isolated Oracle settings](#3-run-the-oracle-integration-test) and the additional [owner privilege](db/oracle/phase-17c-grants.sql) before running the HTTPS tests.
+
+```sh
+mvn -pl dezhban-server -am test -Dtest=OracleRoleDelegationIT,OracleAccountControlIT,OracleAdminIT,OracleDpopIT -Dsurefire.failIfNoSpecifiedTests=false
+```
+
 ## Phase 17B · Suspend and restore a mobile account
 
 The [lookup](docs/phases/17a-walkthrough.md) adds `X-Account-Version` to successful responses. A separately authorized Sokan backend sends that version and a unique command ID to `POST /admin/accounts/change`. Changes require a hardware login less than five minutes old. The reader retains the ordinary session policy. **Leave `dezhban.admin.control-client-id` unset to keep writes disabled.**
@@ -61,7 +74,7 @@ mvn -pl dezhban-server -am test -Dtest=OracleAccountControlIT,OracleDpopIT -Dsur
 
 ## Phase 17A · One Sokan support lookup
 
-An operator with `MOBILE_ACCOUNT_READ` can check any mobile account whose subject UUID they know. The response contains only the subject, enabled flag and assigned roles with their status. No role is granted automatically. **Leave `dezhban.admin.client-id` unset to keep the lookup route closed.**
+An operator with `MOBILE_ACCOUNT_READ` can check any mobile account whose subject UUID they know. The response contains only the subject, enabled flag and assigned roles with their status and assignment ID. No role is granted automatically. **Leave `dezhban.admin.client-id` unset to keep the lookup route closed.**
 
 The dedicated confidential Sokan client can reuse a valid hardware login without a second prompt or consent screen. The panel backend sends a short-lived access token to `POST /admin/accounts/lookup`. Dezhban checks current trust and permissions and commits an audit record before returning data. The [walkthrough](docs/phases/17a-walkthrough.md) explains the limits of this relaxed policy, the [four migration changesets](dezhban-access/src/main/resources/db/changelog/access/017a-account-read/changelog.xml) and offline provisioning.
 
@@ -281,7 +294,7 @@ Start with the [Phase 03 lab](docs/phases/03-security.md). The [13 experiments](
 
 ## Connect to Oracle 19c
 
-Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. For a fresh installation run [Phase 01 grants](db/oracle/phase-01-grants.sql) and [Phase 02 grants](db/oracle/phase-02-grants.sql) in the intended PDB as the DBA. For a Phase 01 upgrade, the second file adds CREATE SEQUENCE to the owner. Phases 04 through 10 need no additional DBA grants for the web process once Phase 02 is installed. For Phase 10A, apply [the owner view privilege](db/oracle/phase-10a-grants.sql) as DBA before migration. It lets the owner expose a limited projection of successful password evidence while keeping login history insert-only for DEZHBAN_APP. The optional offline hardware provisioner has [separate privileges](db/oracle/phase-08-provision-grants.sql). Run the migrator before starting the upgraded server. Liquibase applies the schema, constraints, indexes and runtime grants in dependency order.
+Use a dedicated development or test PDB. The DBA provisions the **DEZHBAN** owner and **DEZHBAN_APP** runtime accounts with distinct credentials, a default permanent tablespace and a bounded quota for the owner. The approved schema name is unquoted `dezhban`, stored as `DEZHBAN` in Oracle. For a fresh installation run [Phase 01 grants](db/oracle/phase-01-grants.sql) and [Phase 02 grants](db/oracle/phase-02-grants.sql) in the intended PDB as the DBA. For a Phase 01 upgrade, the second file adds CREATE SEQUENCE to the owner. Phases 04 through 10 need no additional DBA grants for the web process once Phase 02 is installed. For Phase 10A, apply [the owner view privilege](db/oracle/phase-10a-grants.sql) as DBA before migration. It lets the owner expose a limited projection of successful password evidence while keeping login history insert-only for DEZHBAN_APP. The optional offline hardware provisioner has [separate privileges](db/oracle/phase-08-provision-grants.sql). For Phase 17C, apply [CREATE PROCEDURE for the owner](db/oracle/phase-17c-grants.sql) in the target PDB before migration. Run the migrator before starting the upgraded server. Liquibase applies the schema, constraints, indexes and runtime grants in dependency order.
 
 Provide values via a secret manager or the process environment. Never commit credentials, put passwords in JDBC URLs or pass them as command-line arguments. For a remote service use the DBA-approved encrypted JDBC Thin connection, server identity verification and trust configuration. Do not use a production database for tests.
 
@@ -360,7 +373,8 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [16C · Android DPoP](docs/phases/16c-walkthrough.md) | Proof-bound API access, native renewal and shared replay protection |
 | [17A · support lookup](docs/phases/17a-walkthrough.md) | Local token introspection, Sokan session reuse and durable read audit |
 | [17B · account controls](docs/phases/17b-walkthrough.md) | Method security, suspension, restoration and evidence invalidation |
-| 17C–17D | Proposed role delegation and client administration |
+| [17C · role delegation](docs/phases/17c-walkthrough.md) | Restricted mobile role changes, assignment history and audit |
+| 17D | Proposed client administration |
 | 18–19 | Operational hardening and OpenID Connect |
 
 The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method.

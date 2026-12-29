@@ -20,7 +20,7 @@ A customer has an active browser session. They ask support to put their mobile a
 
 ## 2. Backend contract
 
-Read the subject using the dedicated lookup client. Capture the account version as an exact decimal string. Keep the UUID and reviewed version together. Role changes have their own history and do not necessarily change this version. Never use an automatically refreshed version to repair a failed change.
+Read the subject using the dedicated lookup client. Capture the account version as an exact decimal string. Keep the UUID and reviewed version together. The [Phase 17C endpoint](17c-walkthrough.md) advances the account version on each applied role change. Earlier standalone assignment scripts leave it unchanged. Never use an automatically refreshed version to repair a failed change.
 
 For a new action generate a command UUID once and keep it through network retries. This example uses a synthetic subject and a redacted token. Let the HTTP library compute Content-Length.
 

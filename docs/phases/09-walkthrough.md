@@ -87,6 +87,8 @@ The assignment row shares USER_TYPE between [both foreign keys](../../dezhban-ac
 
 ## 4. Operate grants separately from the web server
 
+**Phase 17C deployment note.** Use the [reviewed role endpoint](17c-walkthrough.md) for ordinary mobile changes. The two standalone assignment statements below do not lock the account, advance the evidence cutoff or issue an administration receipt. Retire them for routine mobile use before enabling delegation. Keep Sokan operator assignments offline. See [the suspension and exceptional maintenance rules](17c-role-delegation.md#4-atomicity-and-the-cost-of-changing-roles).
+
 A fresh installation intentionally has empty catalogs. Define business roles, permissions, scopes and both mappings in a separately reviewed policy release. Create catalog entries disabled, check the exact mapping and then activate them. Record the version and modification time on changes. Preserve version-controlled releases for investigations. Revocation history alone cannot tell you which permissions a role conferred at a past date.
 
 Use a separately authenticated, trusted offline process. The optional DEZHBAN_ASSIGN login owns no application objects. Provision it without a quota or broad roles. A DBA applies [temporary grants](../../db/oracle/phase-09-assignment-grants.sql) after migration. Keep the password out of the web environment. Validate the target account, type and operator approval before starting a short transaction with auto-commit off.

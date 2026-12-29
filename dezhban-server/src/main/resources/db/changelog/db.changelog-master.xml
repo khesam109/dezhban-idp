@@ -31,4 +31,5 @@
     <include file="db/changelog/grants/016c-dpop/changelog.xml"/>
     <include file="db/changelog/access/017a-account-read/changelog.xml"/>
     <include file="db/changelog/access/017b-account-change/changelog.xml"/>
+    <include file="db/changelog/access/017c-role-change/changelog.xml"/>
 </databaseChangeLog>
