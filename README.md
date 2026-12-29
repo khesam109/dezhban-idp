@@ -4,6 +4,7 @@ Dezhban is a Java authorization server reference built one phase at a time. **Ph
 
 ## Start here
 
+- [Phase 17C database proposal for review](docs/phases/17c-role-delegation.md) · Grant and revoke approved mobile roles from Sokan. No runtime changes yet.
 - [Phase 17B walkthrough](docs/phases/17b-walkthrough.md) · [Approved database design](docs/phases/17b-account-controls.md) · [HTTPS account control tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleAccountControlIT.java)
 - [Phase 17A walkthrough](docs/phases/17a-walkthrough.md) · [Database review](docs/phases/17a-sokan-administration.md) · [Audited Sokan lookup over HTTPS](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleAdminIT.java)
 - [Phase 16C walkthrough and debugger guide](docs/phases/16c-walkthrough.md) · [Approved database review](docs/phases/16c-android-dpop.md) · [Android HTTPS journey](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleDpopIT.java)
@@ -360,7 +361,8 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [16C · Android DPoP](docs/phases/16c-walkthrough.md) | Proof-bound API access, native renewal and shared replay protection |
 | [17A · support lookup](docs/phases/17a-walkthrough.md) | Local token introspection, Sokan session reuse and durable read audit |
 | [17B · account controls](docs/phases/17b-walkthrough.md) | Method security, suspension, restoration and evidence invalidation |
-| 17C–17D | Proposed role delegation and client administration |
+| [17C · role delegation](docs/phases/17c-role-delegation.md) | Proposed Oracle design for restricted mobile role changes and audit |
+| 17D | Proposed client administration |
 | 18–19 | Operational hardening and OpenID Connect |
 
 The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method.
