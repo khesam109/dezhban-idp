@@ -1,0 +1,6 @@
+-- Bind the version reviewed offline. Never silently approve a newer role.
+INSERT INTO DEZHBAN.ADMIN_ROLE_POLICY (ROLE_ID, CREATED_BY, USER_TYPE, APPROVED_ROLE_VERSION, MODE_CODE)
+SELECT ID, :reviewer, USER_TYPE, VERSION, :policyMode
+FROM DEZHBAN.ACCESS_ROLE
+WHERE ROLE_CODE COLLATE BINARY = :roleCode AND USER_TYPE = 'MOBILE_USER' AND VERSION = :approvedVersion
+  AND (STATUS = 'ACTIVE' OR :policyMode = 'REVOKE_ONLY')
