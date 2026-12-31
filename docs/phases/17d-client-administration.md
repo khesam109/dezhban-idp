@@ -1,8 +1,8 @@
 # Phase 17D · OAuth client administration
 
-**Database proposal for review** · Based on [Phase 17C](17c-walkthrough.md) at `8f8bef9`. This branch contains documentation only.
+**Approved database design** · Based on [Phase 17C](17c-walkthrough.md) at `8f8bef9`. See the [implementation, deployment and tests](17d-walkthrough.md).
 
-## 1. Decision for review
+## 1. Decision
 
 Let an authorized Sokan operator **request** a client change and see its outcome. Keep [ClientPublisher](../../dezhban-clients/src/main/java/com/khesam/clients/provisioning/ClientPublisher.java) as the sole normal writer to the live registry. An independent reviewer authorizes the exact request through the existing offline publication process. One publication transaction changes the registration and records the decision. There is no background polling service or new OAuth grant.
 
@@ -112,7 +112,7 @@ The original proof authorizes submission. The offline review may happen later an
 1. On a submission retry, authenticate again and compare the original operator-supplied fields, ignoring server-generated IDs, timestamps and proof metadata. Return the original request for an identical retry. A changed payload under the same key conflicts. A concurrent duplicate rolls back before the winner is read.
 2. The independent reviewer checks the target, diff, scope meaning, audience, callbacks and secret delivery plan. Require separation of requester and reviewer through the offline approval system. Oracle cannot infer a person's identity from a shared publisher login. If independent approval cannot be established, leave publication disabled.
 3. Lock the request, recheck any terminal decision, expiry and reviewer authorization, then check the target under its expected revision. Revalidate scope versions, active permissions, profile restrictions and the complete requested set. Recheck the deadline after waits. Stale data requires a new request. For concurrent CREATE collisions, roll back staged work before recording a verified conflict. Never silently rebase a change.
-4. Use **one transaction manager and one connection** for the [existing publication and read-back](../../dezhban-clients/src/main/java/com/khesam/clients/provisioning/ClientPublisher.java) and the terminal receipt. Today the publisher constructs its own transaction template. The future implementation must share its transaction boundary with decision recording. An independently committed publication followed by a receipt insert would leave a dangerous retry window. Failure of either write undoes both. A timed-out publisher checks the stored decision before attempting any repeat.
+4. Use **one transaction manager and one connection** for the [existing publication and read-back](../../dezhban-clients/src/main/java/com/khesam/clients/provisioning/ClientPublisher.java) and the terminal receipt. The offline [review publisher](../../dezhban-clients/src/main/java/com/khesam/clients/provisioning/ClientReviewPublisher.java) shares its transaction template with the registry writer. An independently committed publication followed by a receipt insert would leave a dangerous retry window. Failure of either write undoes both. A timed-out publisher checks the stored decision before attempting any repeat.
 5. The panel sees a historical result, never the secret. An applied receipt remains available after later edits or retirement. A rejected request cannot be edited into an approved one.
 
 ### Credentials and existing grants
@@ -123,11 +123,11 @@ The secret manager and Oracle do not share a transaction. Stage before taking da
 
 For example, replacing revision 7 with revision 8 invalidates the client's outstanding [codes](../../dezhban-grants/src/main/resources/grants/consume.sql) and [online JWT checks](../../dezhban-server/src/main/java/com/khesam/server/security/authorization/TokenActivity.java), even for a name-only edit or secret rotation. [Remembered consent terms](../../dezhban-server/src/main/java/com/khesam/server/security/authorization/ConsentPolicy.java) also include the revision. The [Sokan refresh](../../dezhban-grants/src/main/resources/grants/refresh/policy.sql) and [Android renewal](../../dezhban-grants/src/main/resources/grants/dpop/window.sql) checks bind grants to their registration revision. Plan a new authorization journey. A still-eligible browser session can participate again. No change to the customer's END_USER cutoff or unrelated clients is needed.
 
-[Withdrawal](../../dezhban-clients/src/main/resources/clients/operations/withdraw.sql) also advances the client cutoff. Require it to be strictly later than evidence accepted before withdrawal, including the same Oracle microsecond. The current statement uses SYSTIMESTAMP directly. Account for the inclusive cutoff comparison when implementing and testing this boundary. Retirement clears the live verifier and expiry. Revoking a secret in the vault alone does not disable a registration in Oracle.
+[Withdrawal](../../dezhban-clients/src/main/resources/clients/operations/withdraw.sql) also advances the client cutoff. Require it to be strictly later than evidence accepted before withdrawal, including the same Oracle microsecond. The statement preserves any later cutoff or adds one microsecond to SYSTIMESTAMP because the cutoff comparison is inclusive. Retirement clears the live verifier and expiry. Revoking a secret in the vault alone does not disable a registration in Oracle.
 
 ## 5. Migration and acceptance criteria
 
-After approval, supply separate Oracle SQL and XML Liquibase changesets after 17C for tables, constraints, indexes, restricted projections and runtime grants, in that order. Keep temporary publisher grants and operator provisioning outside migration. No data backfill, automatic registration, user assignments or new secret during upgrade. Disable submission and stop publication before rollback. Refuse destructive rollback with retained requests or decisions. Rolling back code cannot undo issued credentials or restore a previous revision.
+The [Liquibase changelog](../../dezhban-clients/src/main/resources/db/changelog/clients/017d-client-review/changelog.xml) runs separate Oracle SQL scripts after 17C for tables, constraints, indexes, restricted projections and runtime grants, in that order. Keep temporary publisher grants and operator provisioning outside migration. No data backfill, automatic registration, user assignments or new secret during upgrade. Disable submission and stop publication before rollback. Refuse destructive rollback with retained requests or decisions. Rolling back code cannot undo issued credentials or restore a previous revision.
 
 | Test | Required observation |
 |---|---|
@@ -139,6 +139,6 @@ After approval, supply separate Oracle SQL and XML Liquibase changesets after 17
 | Rotation, disable, reactivation and retirement | Check real Spring authentication, old codes, online access, consent and cutoff boundaries. Keep another client's grants usable. |
 | Outage or delivery failure | Reconcile the staged credential by request ID. No plaintext or verifier in responses, audit or diagnostics. |
 
-Extend [OracleClientsIT](../../dezhban-server/src/test/java/com/khesam/OracleClientsIT.java) and the [Sokan HTTPS tests](../../dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRoleDelegationIT.java) after approval. Verify on the deployed Oracle 19c release before production rollout.
+See [OracleClientsIT](../../dezhban-server/src/test/java/com/khesam/OracleClientsIT.java) and [OracleClientAdministrationIT](../../dezhban-server/src/test/java/com/khesam/server/security/browser/OracleClientAdministrationIT.java). Verify on the deployed Oracle 19c release before production rollout.
 
-**Approval requested.** Review the four-table design, independent offline publication, 24-hour request window, protected registrations and coordinated single-secret cutover. The offline approval and secret-manager products are still unspecified. The design assumes an authenticated review record and a versioned secret store. No production integration has been selected.
+**Deployment dependency.** The offline approval and secret-manager products are still unspecified. The [publisher contract](17d-walkthrough.md#3-build-the-offline-publication-boundary) requires an authenticated review record and a versioned secret store. No production integration has been selected.
