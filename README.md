@@ -1,9 +1,10 @@
 # Dezhban
 
-Dezhban is a Java authorization server reference built one phase at a time. **Phase 17D lets Sokan operators request OAuth client changes for independent offline review.** Client administration, role delegation, support lookups, account changes, Android proof-bound access and both renewal pilots are off by default. The independent banking API checks every token online. No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
+Dezhban is a Java authorization server reference built one phase at a time. **Phase 18A checks JWT signing-key rotation before a guarded issuer starts.** Client administration, role delegation, support lookups, account changes, Android proof-bound access and both renewal pilots are off by default. The independent banking API checks every token online. No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
 
 ## Start here
 
+- [Phase 18A signing-key walkthrough](docs/phases/18a-walkthrough.md) · [Approved design and roadmap](docs/phases/18-operational-hardening.md) · [HTTPS rotation test](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleSigningRotationIT.java)
 - [Phase 17D walkthrough](docs/phases/17d-walkthrough.md) · [Approved database design](docs/phases/17d-client-administration.md) · [HTTPS client administration tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleClientAdministrationIT.java)
 - [Phase 17C walkthrough](docs/phases/17c-walkthrough.md) · [Approved database design](docs/phases/17c-role-delegation.md) · [HTTPS role delegation tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRoleDelegationIT.java)
 - [Phase 17B walkthrough](docs/phases/17b-walkthrough.md) · [Approved database design](docs/phases/17b-account-controls.md) · [HTTPS account control tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleAccountControlIT.java)
@@ -48,6 +49,12 @@ mvn clean verify
 ```
 
 The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and the H2 test profile disables schema validation. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
+
+## Phase 18A · Rotate signing keys safely
+
+The opt-in `signing-guard` profile checks the active key and previous public certificates against an independently approved file and [one read-only Oracle query](dezhban-grants/src/main/resources/grants/lifecycle/signing-key-usage.sql) before the issuer serves traffic. No schema migration or new grants are required. A missing key can otherwise invalidate every outstanding JWT signed by that key at the next online check.
+
+Use the [release guide](docs/phases/18a-walkthrough.md) for the approval format, profile requirements and rollback. Require both the guard and `dezhban.authorization.signing-approval` in your deployment. Stop old writers before starting the replacement. A single-instance restart loses browser sessions and temporarily interrupts introspection. The [rotation test](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleSigningRotationIT.java) uses its own disposable PDB via `DEZHBAN_ROTATION_TEST_DB_URL`.
 
 ## Phase 17D · Review OAuth client changes from Sokan
 
@@ -386,7 +393,9 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [17B · account controls](docs/phases/17b-walkthrough.md) | Method security, suspension, restoration and evidence invalidation |
 | [17C · role delegation](docs/phases/17c-walkthrough.md) | Restricted mobile role changes, assignment history and audit |
 | [17D · OAuth client administration](docs/phases/17d-walkthrough.md) | Independent registration review, scope changes, credential rotation and lifecycle controls |
-| 18–19 | Operational hardening and OpenID Connect |
+| [18A · Signing-key rotation](docs/phases/18a-walkthrough.md) | Guarded startup, independent fingerprints and key overlap |
+| [18B–18D · Operational hardening](docs/phases/18-operational-hardening.md) | Planned observability, capacity, recovery and retention |
+| 19 | OpenID Connect |
 
 The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method.
 
