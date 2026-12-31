@@ -1,6 +1,6 @@
 # Phase 18 · Operational hardening
 
-**Design for review** · Based on [Phase 17D](17d-walkthrough.md) at `7391a00`. The first approval covers **18A only**. This branch changes documentation only.
+**Approved Phase 18A design** · Based on [Phase 17D](17d-walkthrough.md) at `7391a00`. See the [implementation and release guide](18a-walkthrough.md). The remaining milestones require separate reviews.
 
 ## 1. Phase 18A database decision
 
@@ -19,7 +19,7 @@
 
 Use the [existing runtime SELECT grant](../../dezhban-grants/src/main/resources/db/changelog/grants/012-authorization-code/sql/05-runtime.sql) and [expiry index](../../dezhban-grants/src/main/resources/db/changelog/grants/012-authorization-code/sql/03-indexes.sql). Verify actual Oracle 19c plans and logical reads with representative history and peak issuance. The index leads with expiry and does not cover the key ID. A high token rate may still make table lookups costly. Consider a covering index only after measurement and separate approval because every issuance would pay for maintaining it.
 
-No new tables, grants, sequences, partitions, DDL, XML changeset, ORM entity or data backfill. After approval, the read belongs in a separate SQL resource in `dezhban-grants`. Existing retention and audit policies remain unchanged. The five-minute [access lifetime constraint](../../dezhban-grants/src/main/resources/db/changelog/grants/012-authorization-code/sql/02-keys.sql) is a validation limit, never a deletion policy.
+No new tables, grants, sequences, partitions, DDL, XML changeset, ORM entity or data backfill. The [read-only statement](../../dezhban-grants/src/main/resources/grants/lifecycle/signing-key-usage.sql) lives in `dezhban-grants`. Existing retention and audit policies remain unchanged. The five-minute [access lifetime constraint](../../dezhban-grants/src/main/resources/db/changelog/grants/012-authorization-code/sql/02-keys.sql) is a validation limit, never a deletion policy.
 
 ## 2. Why start with signing keys?
 
@@ -35,13 +35,13 @@ The current [issuer](../../dezhban-server/src/main/java/com/khesam/server/config
 
 The browser session, access JWT and refresh credential have different lifetimes. Restarting loses local Tomcat sessions. A valid access JWT can survive the restart once introspection resumes. A refresh exchange still applies the existing grant, proof and rotation rules and signs the next access JWT with B. Keeping A's private key online for the lifetime of a refresh family is unnecessary. Redis would not resolve key selection or the interruption to online introspection.
 
-## 3. Proposed release checks
+## 3. Release checks
 
 Apply the checks to an explicitly enabled guarded deployment. Require `authorization-code` and `token-lifecycle`, the approved HTTPS issuer and direct access to the primary. Reject lab, migration and hardware-provisioning modes in that deployment. Keep existing test and local profiles usable. Enforce the guarded mode in the production deployment definition so omission cannot silently downgrade the release.
 
 1. **Approve the public material separately.** Keep an access-controlled, versioned release record outside the PKCS12 file and the application database. Record the canonical issuer, active key ID, each allowed verification ID and its SHA-256 fingerprint of the DER-encoded SubjectPublicKeyInfo. Compare with the last approved release. Never reuse an ID for a different key or bind one key to multiple IDs. Preserve historical bindings in the release system. A record regenerated from the candidate store during startup cannot independently authenticate that store.
 2. **Check the candidate before taking the old instance down.** Verify the approved issuer, exact IDs, public fingerprints, certificate dates, key usage and existing RSA requirements. Reject ambiguous aliases and extra private keys. Use one active signing key and certificate-only prior entries. Keep TLS, hardware-login CA trust and OAuth signing material separate. This phase retains the existing PKCS12 reference implementation. Hardware-backed custody and a vendor-specific KMS integration require a separate deployment decision.
-3. **Drain and check the final state.** Stop new issuance, including code, native and renewal paths. Finish or resolve in-flight transactions and stop the former process. Start the new process with external traffic held back. Bracket the Oracle read with application UTC readings. Propose a two-second maximum clock difference and a five-second query timeout for testing. Reject an uncertain time sample or an excessive difference. These budgets need measurement on the remote Oracle service. Never add this margin to JWT validity.
+3. **Drain and check the final state.** Stop new issuance, including code, native and renewal paths. Finish or resolve in-flight transactions and stop the former process. Start the new process with external traffic held back. Bracket the Oracle read with application UTC readings. Use a two-second maximum clock difference and a five-second query timeout for testing. Reject an uncertain time sample or an excessive difference. These budgets need measurement on the remote Oracle service. Never add this margin to JWT validity.
 4. **Before admitting traffic**, require a pinned public key valid through each returned expiry. The active certificate must cover a full 300-second access lifetime plus the time margin. Retain the existing per-issuance certificate ceiling. Fail closed on missing keys, mismatches and unavailable evidence. Report only bounded failure categories to normal logs. Keep detailed release evidence in the restricted change record.
 5. **Confirm and retire.** Exercise issuance with B, online validation of unexpired A and B tokens and immediate revocation. Retire A only when all old signers are stopped and the conservative read no longer requires A. Release-record changes require independent review. No automatic trust in a header-supplied key URL, public JWKS endpoint or OIDC dependency.
 
@@ -53,15 +53,16 @@ A read cannot fence concurrent issuers. This plan assumes the agreed single inst
 - **Compromised signing key.** Stop issuance immediately. Remove trust in the affected key everywhere, including any independently operated validators. Never restore it to satisfy overlap. For this first version, keep the service closed while the affected rows remain inside the safety window, then restart with independently approved clean keys. Resolve outstanding transactions and verify clock health first. The five-minute JWT ceiling does not bound incident response or total downtime. Separately assess grant, refresh-family and client revocation through the [existing incident controls](13-walkthrough.md).
 - **Availability decision.** This conservative compromise response sacrifices online introspection during containment. If the business requires unaffected callers to remain online, design a separately authorized key-denial mechanism and availability model before rollout. Avoid a general bypass flag.
 
-## 4. Code ownership and learning path after approval
+## 4. Code ownership and learning path
 
-No new Maven module, management endpoint or OAuth grant. Follow the [existing module rules](../../dezhban-server/src/test/java/com/khesam/ModuleBoundariesTest.java). The following names are proposed under `com.khesam`.
+No new Maven module, management endpoint or OAuth grant. Follow the [existing module rules](../../dezhban-server/src/test/java/com/khesam/ModuleBoundariesTest.java). The following components live under `com.khesam`.
 
 | Component | Responsibility and dependencies |
 |---|---|
 | `grants.api.SigningKeyUsage` | Read-only application interface returning Oracle time and last expiry per ID. Keep the aggregate separate from [TokenLifecycle](../../dezhban-grants/src/main/java/com/khesam/grants/api/TokenLifecycle.java), whose online contract requires a verified JWT. |
 | `grants.data.OracleSigningKeyUsage` | Spring JDBC adapter for the single read. Knows Oracle timestamp and timeout handling. Has no dependency on issuer configuration or key material. |
 | `server.security.authorization.SigningKeyPolicy` | Application policy comparing approved public identities, certificate validity, clock bounds and Oracle usage. Consumes immutable evidence and has no access to private keys. |
+| `server.config.SigningGuardConfiguration` | Checks profile compatibility before startup and parses the external approval for the guarded issuer. |
 | `server.config.IssuingConfiguration` | Spring wiring and store loading. Validate the same in-memory candidate used to build the signer and verifier before guarded activation. No separate reload between approval checks and use. |
 
 For a debugger exercise, follow [CodeExchangeProvider](../../dezhban-server/src/main/java/com/khesam/server/security/authorization/CodeExchangeProvider.java) into Spring Security 7.2.0's [JwtGenerator](https://github.com/spring-projects/spring-security/blob/7.2.0/oauth2/oauth2-authorization-server/src/main/java/org/springframework/security/oauth2/server/authorization/token/JwtGenerator.java) and [NimbusJwtEncoder](https://github.com/spring-projects/spring-security/blob/7.2.0/oauth2/oauth2-jose/src/main/java/org/springframework/security/oauth2/jwt/NimbusJwtEncoder.java). Spring builds and signs the JWT. Dezhban selects the key, customizes its claims and commits the [access record](../../dezhban-grants/src/main/resources/grants/token.sql). Then follow the verification map through [LifecycleConfiguration](../../dezhban-server/src/main/java/com/khesam/server/config/LifecycleConfiguration.java) to [TokenActivity](../../dezhban-server/src/main/java/com/khesam/server/security/authorization/TokenActivity.java). A matching signature is one input to the live authorization decision. See [RFC 9068 §4](https://www.rfc-editor.org/rfc/rfc9068.html#section-4) for the JWT validation requirements.
@@ -87,5 +88,3 @@ For a debugger exercise, follow [CodeExchangeProvider](../../dezhban-server/src/
 | 19 · OpenID Connect | Separate review of identity claims, discovery, keys and logout. | Depends on the approved issuer and key lifecycle. |
 
 For 18C, model **5,000 concurrent API users** separately from **5,000 concurrent browser sessions**. Both are test scenarios. Neither the three-million-account population nor the concurrency estimate establishes a measured login rate. Retain the single-instance Tomcat decision until measurements or availability requirements justify shared sessions.
-
-**Approval requested for 18A** · Read-only Oracle check, independently approved public-key bindings, controlled single-instance restart and fail-closed handling of compromised keys. The earlier reference implementation stays unchanged until approval.
