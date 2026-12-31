@@ -51,7 +51,7 @@ abstract class HttpsSupportLab extends HttpsHardwareLab {
     }
 
     HttpResponse<String> send(String operation, String bearer, String body) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create(base + "/admin/accounts/" + operation))
+        var request = HttpRequest.newBuilder(URI.create(base + (operation.equals("clients") ? "/admin/clients" : "/admin/accounts/" + operation)))
                 .header("Content-Type", "application/x-www-form-urlencoded").timeout(Duration.ofSeconds(20));
         if (bearer != null) request.header("Authorization", "Bearer " + bearer);
         var response = http.send(request.POST(HttpRequest.BodyPublishers.ofString(body)).build(),

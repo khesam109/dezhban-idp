@@ -1,9 +1,10 @@
 # Dezhban
 
-Dezhban is a Java authorization server reference built one phase at a time. **Phase 17C lets Sokan operators grant and revoke approved mobile roles.** Role delegation, support lookups, account changes, Android proof-bound access and both renewal pilots are off by default. The independent banking API checks every token online. No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
+Dezhban is a Java authorization server reference built one phase at a time. **Phase 17D lets Sokan operators request OAuth client changes for independent offline review.** Client administration, role delegation, support lookups, account changes, Android proof-bound access and both renewal pilots are off by default. The independent banking API checks every token online. No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
 
 ## Start here
 
+- [Phase 17D walkthrough](docs/phases/17d-walkthrough.md) · [Approved database design](docs/phases/17d-client-administration.md) · [HTTPS client administration tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleClientAdministrationIT.java)
 - [Phase 17C walkthrough](docs/phases/17c-walkthrough.md) · [Approved database design](docs/phases/17c-role-delegation.md) · [HTTPS role delegation tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRoleDelegationIT.java)
 - [Phase 17B walkthrough](docs/phases/17b-walkthrough.md) · [Approved database design](docs/phases/17b-account-controls.md) · [HTTPS account control tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleAccountControlIT.java)
 - [Phase 17A walkthrough](docs/phases/17a-walkthrough.md) · [Database review](docs/phases/17a-sokan-administration.md) · [Audited Sokan lookup over HTTPS](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleAdminIT.java)
@@ -47,6 +48,16 @@ mvn clean verify
 ```
 
 The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and the H2 test profile disables schema validation. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
+
+## Phase 17D · Review OAuth client changes from Sokan
+
+A dedicated Sokan backend can look up a registration, submit a change and check its outcome through `POST /admin/clients`. **Leave `dezhban.admin.management-client-id` unset to keep the route disabled.** Submissions expire after 24 hours. An independent offline reviewer approves the exact settings. The live registration and decision commit together. Even a name change invalidates that registration’s old codes and online access tokens. Rotation replaces the only active secret immediately.
+
+Read the [walkthrough](docs/phases/17d-walkthrough.md) before enabling the endpoint. Production requires independent approval and versioned secret-store adapters. The [Oracle tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleClientAdministrationIT.java) use synthetic integrations and temporarily alter a constraint. Run only on a disposable test PDB with the [documented grants](docs/phases/17d-walkthrough.md#4-deploy-and-verify).
+
+```sh
+mvn -Poracle-it clean verify -Dit.test=OracleClientAdministrationIT,OracleClientsIT,OracleRoleDelegationIT,OracleAccountControlIT,OracleAdminIT
+```
 
 ## Phase 17C · Manage mobile roles from Sokan
 
@@ -374,7 +385,7 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [17A · support lookup](docs/phases/17a-walkthrough.md) | Local token introspection, Sokan session reuse and durable read audit |
 | [17B · account controls](docs/phases/17b-walkthrough.md) | Method security, suspension, restoration and evidence invalidation |
 | [17C · role delegation](docs/phases/17c-walkthrough.md) | Restricted mobile role changes, assignment history and audit |
-| 17D | Proposed client administration |
+| [17D · OAuth client administration](docs/phases/17d-walkthrough.md) | Independent registration review, scope changes, credential rotation and lifecycle controls |
 | 18–19 | Operational hardening and OpenID Connect |
 
 The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method.

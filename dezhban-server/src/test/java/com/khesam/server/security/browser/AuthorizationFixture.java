@@ -19,7 +19,7 @@ final class AuthorizationFixture {
     static final String CALLBACK = "https://app.example.org/callback";
     private final UUID id = UUID.randomUUID();
     final String client;
-    enum Support { READ, CONTROL, ROLES }
+    enum Support { READ, CONTROL, ROLES, CLIENTS }
     final String scope;
     final String role = "R_" + id.toString().replace("-", "").toUpperCase(Locale.ROOT);
     private final ClientPublisher operator;
@@ -45,12 +45,14 @@ final class AuthorizationFixture {
             case READ -> "dezhban.accounts.read";
             case CONTROL -> "dezhban.accounts.control";
             case ROLES -> "dezhban.roles.manage";
+            case CLIENTS -> "dezhban.clients.manage";
             case null -> "fixture." + id;
         };
         var permission = switch (operation) {
             case READ -> "MOBILE_ACCOUNT_READ";
             case CONTROL -> "MOBILE_ACCOUNT_CONTROL";
             case ROLES -> "MOBILE_ROLE_MANAGE";
+            case CLIENTS -> "OAUTH_CLIENT_MANAGE";
             case null -> "P_" + role;
         };
         client = clientId == null ? "app-" + id : clientId;
