@@ -92,6 +92,16 @@ class AccessTokenVerifierTest {
         assertThatThrownBy(() -> verifier.find(valid, "api")).isInstanceOf(IllegalStateException.class);
     }
 
+    @Test void routineOverlapEndsWhenThePreviousKeyIsRemoved() throws Exception {
+        var jwt = signed("previous", previous, claims());
+        assertThat(verifier(NOW).find(jwt, "api")).isPresent();
+        var retired = new AccessTokenVerifier(ISSUER, Clock.fixed(NOW, ZoneOffset.UTC),
+                Map.of("current", (RSAPublicKey) current.getPublic()), tokens);
+        assertThat(retired.find(jwt, "api")).isEmpty();
+        // Removing trust rejects even an otherwise matching Oracle row, before lookup.
+        assertThat(reads).isOne();
+    }
+
     @Test void evenTrustedSignaturesMustMatchTheOriginalIssuance() throws Exception {
         var verifier = verifier(NOW);
         for (var changed : List.of(claims().subject("other"), claims().claim("client_id", "other"),

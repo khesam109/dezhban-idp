@@ -6,6 +6,7 @@ import com.khesam.clients.security.RenewalPilot;
 import com.khesam.grants.api.RefreshStore;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import com.khesam.grants.api.GrantStore;
+import com.khesam.grants.api.SigningKeyUsage;
 import com.khesam.grants.api.ConsentStore;
 import com.khesam.server.security.authorization.*;
 import com.khesam.server.security.browser.BrowserPolicy;
@@ -32,7 +33,9 @@ import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
+import java.io.IOException;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
 import java.security.interfaces.*;
@@ -130,11 +133,13 @@ class IssuingConfiguration {
 
     record SigningMaterial(String kid, JwtGenerator generator, Map<String, RSAPublicKey> verificationKeys) {}
 
-    @Bean
+    @Bean @Lazy(false)
     SigningMaterial signingMaterial(@Value("${dezhban.authorization.signing-store}") Path path,
             @Value("${dezhban.authorization.signing-password}") String passphrase,
             @Value("${dezhban.authorization.key-id}") String kid,
-            @Value("${dezhban.authorization.previous-key-ids:}") String previous) throws Exception {
+            @Value("${dezhban.authorization.previous-key-ids:}") String previous,
+            ObjectProvider<SigningKeyPolicy> guard, SigningKeyUsage usage, Clock clock) throws Exception {
+        var policy = guard.getIfAvailable();
         char[] password = passphrase.toCharArray();
         try {
             if (!path.isAbsolute() || password.length == 0 || !kid.matches("[A-Za-z0-9._-]{1,128}")) {
@@ -177,6 +182,8 @@ class IssuingConfiguration {
             // A JWT header may select only an explicitly configured local key. Never follow a token URL.
             Map<String, RSAPublicKey> keys = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
             keys.put(kid, pub);
+            var certificates = new HashMap<String, X509Certificate>();
+            certificates.put(kid, certificate);
             if (!previous.isBlank()) {
                 for (String id : previous.split(",", -1)) {
                     if (!id.matches("[A-Za-z0-9._-]{1,128}") || !store.isCertificateEntry(id)
@@ -187,9 +194,21 @@ class IssuingConfiguration {
                             || keys.putIfAbsent(id, old) != null)
                         throw new IllegalArgumentException("Invalid previous public signing certificate");
                     prior.checkValidity();
+                    certificates.put(id, prior);
                 }
             }
+            if (policy != null) {
+                // All configured aliases were resolved from this store. An extra entry
+                // could retain the former private key on the serving host.
+                if (store.size() != certificates.size())
+                    throw new IllegalStateException("Unexpected signing store entries");
+                policy.verify(Map.copyOf(certificates), usage, clock);
+            }
             return new SigningMaterial(kid, generator, Map.copyOf(keys));
+        } catch (IOException | GeneralSecurityException unavailable) {
+            // Provider errors can contain private paths, aliases and certificate details.
+            if (policy != null) throw new IllegalStateException("Signing material unavailable");
+            throw unavailable;
         } finally {
             Arrays.fill(password, '\0');
         }
