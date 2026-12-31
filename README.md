@@ -4,6 +4,7 @@ Dezhban is a Java authorization server reference built one phase at a time. **Ph
 
 ## Start here
 
+- [Phase 18 operational hardening proposal](docs/phases/18-operational-hardening.md) · Review 18A signing-key rotation and the read-only Oracle check. No runtime changes yet.
 - [Phase 17D walkthrough](docs/phases/17d-walkthrough.md) · [Approved database design](docs/phases/17d-client-administration.md) · [HTTPS client administration tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleClientAdministrationIT.java)
 - [Phase 17C walkthrough](docs/phases/17c-walkthrough.md) · [Approved database design](docs/phases/17c-role-delegation.md) · [HTTPS role delegation tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRoleDelegationIT.java)
 - [Phase 17B walkthrough](docs/phases/17b-walkthrough.md) · [Approved database design](docs/phases/17b-account-controls.md) · [HTTPS account control tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleAccountControlIT.java)
@@ -386,7 +387,8 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [17B · account controls](docs/phases/17b-walkthrough.md) | Method security, suspension, restoration and evidence invalidation |
 | [17C · role delegation](docs/phases/17c-walkthrough.md) | Restricted mobile role changes, assignment history and audit |
 | [17D · OAuth client administration](docs/phases/17d-walkthrough.md) | Independent registration review, scope changes, credential rotation and lifecycle controls |
-| 18–19 | Operational hardening and OpenID Connect |
+| [18 · Operational hardening](docs/phases/18-operational-hardening.md) | Proposed signing-key rotation checks, observability, capacity, recovery and retention |
+| 19 | OpenID Connect |
 
 The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method.
 
