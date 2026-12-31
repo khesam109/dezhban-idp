@@ -32,4 +32,5 @@
     <include file="db/changelog/access/017a-account-read/changelog.xml"/>
     <include file="db/changelog/access/017b-account-change/changelog.xml"/>
     <include file="db/changelog/access/017c-role-change/changelog.xml"/>
+    <include file="db/changelog/clients/017d-client-review/changelog.xml"/>
 </databaseChangeLog>
