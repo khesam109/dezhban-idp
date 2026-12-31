@@ -31,8 +31,13 @@ public final class ClientPublisher {
     private final OracleClientRegistry registry;
 
     public ClientPublisher(DataSource operator, Clock clock) throws IOException {
-        jdbc = new NamedParameterJdbcTemplate(operator);
-        transactions = new TransactionTemplate(new JdbcTransactionManager(operator));
+        this(new NamedParameterJdbcTemplate(operator), new TransactionTemplate(new JdbcTransactionManager(operator)), clock);
+    }
+
+    // Reviewed publication joins the transaction that owns the request lock and final decision.
+    ClientPublisher(NamedParameterJdbcTemplate jdbc, TransactionTemplate transactions, Clock clock) throws IOException {
+        this.jdbc = jdbc;
+        this.transactions = transactions;
         registry = new OracleClientRegistry(jdbc, clock);
     }
 

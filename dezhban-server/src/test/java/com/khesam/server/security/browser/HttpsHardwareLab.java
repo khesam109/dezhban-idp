@@ -34,6 +34,7 @@ abstract class HttpsHardwareLab extends HttpsCodeLab {
     String adminClient;
     String controlClient;
     String roleClient;
+    String managementClient;
     boolean issuing = true;
 
     /** Only the TLS transport is synthetic. Use the real HTTP client and response correlation logic. */
@@ -86,6 +87,7 @@ abstract class HttpsHardwareLab extends HttpsCodeLab {
         String web = format == Format.RAW_RSA ? "hardware,authorization-code,token-lifecycle" : "hardware,authorization-lab";
         if (!offline && controlClient != null) properties.put("dezhban.admin.control-client-id", controlClient);
         if (!offline && roleClient != null) properties.put("dezhban.admin.role-client-id", roleClient);
+        if (!offline && managementClient != null) properties.put("dezhban.admin.management-client-id", managementClient);
         if (!offline && adminClient != null) properties.put("dezhban.admin.client-id", adminClient);
         if (!offline && renewalClient != null) {
             web += ",authorization-consent";
