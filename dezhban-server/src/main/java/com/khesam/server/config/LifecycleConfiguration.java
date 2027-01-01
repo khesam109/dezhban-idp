@@ -8,6 +8,7 @@ import com.khesam.grants.api.TokenLifecycle;
 import com.khesam.grants.api.RefreshStore;
 import com.khesam.identity.api.Accounts;
 import com.khesam.server.security.authorization.*;
+import com.khesam.server.operations.SecurityMetrics;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.*;
@@ -62,13 +63,15 @@ class LifecycleConfiguration {
     @Bean @Order(7)
     SecurityFilterChain introspection(HttpSecurity http, AuthorizationServerSettings settings, Clock clock,
             Introspectors callers, TokenActivity activity, ObjectProvider<AndroidPilot> pilot,
-            com.khesam.grants.api.DpopStore proofs,
+            com.khesam.grants.api.DpopStore proofs, ObjectProvider<SecurityMetrics> metrics,
             @Value("${dezhban.lifecycle.source-per-minute:6000}") int sourceLimit,
             @Value("${dezhban.lifecycle.caller-per-minute:6000}") int callerLimit) throws Exception {
         var path = settings.getTokenIntrospectionEndpoint();
         var admission = new LifecycleAdmissionFilter(AuthorizationRequestPolicy.issuer(settings.getIssuer()), path,
                 clock, sourceLimit, callerLimit);
-        var provider = new IntrospectionProvider(activity, callers, settings.getIssuer(), pilot.getIfAvailable(), proofs);
+        var recorder = metrics.getIfAvailable();
+        var provider = new IntrospectionProvider(activity, callers, settings.getIssuer(), pilot.getIfAvailable(), proofs,
+                recorder == null ? ignored -> {} : recorder::decision);
         return endpoint(http, path, admission)
                 .oauth2AuthorizationServer(server -> server.authorizationServerSettings(settings)
                         .clientAuthentication(c -> c.authenticationConverters(list -> {

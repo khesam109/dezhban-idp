@@ -131,7 +131,8 @@ class IssuingConfiguration {
                 .build();
     }
 
-    record SigningMaterial(String kid, JwtGenerator generator, Map<String, RSAPublicKey> verificationKeys) {}
+    record SigningMaterial(String kid, JwtGenerator generator, Map<String, RSAPublicKey> verificationKeys,
+                           java.time.Instant expiresAt) {}
 
     @Bean @Lazy(false)
     SigningMaterial signingMaterial(@Value("${dezhban.authorization.signing-store}") Path path,
@@ -204,7 +205,7 @@ class IssuingConfiguration {
                     throw new IllegalStateException("Unexpected signing store entries");
                 policy.verify(Map.copyOf(certificates), usage, clock);
             }
-            return new SigningMaterial(kid, generator, Map.copyOf(keys));
+            return new SigningMaterial(kid, generator, Map.copyOf(keys), certificate.getNotAfter().toInstant());
         } catch (IOException | GeneralSecurityException unavailable) {
             // Provider errors can contain private paths, aliases and certificate details.
             if (policy != null) throw new IllegalStateException("Signing material unavailable");

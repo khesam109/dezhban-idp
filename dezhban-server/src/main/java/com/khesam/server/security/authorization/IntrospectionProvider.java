@@ -12,6 +12,7 @@ import org.springframework.security.oauth2.server.authorization.OAuth2TokenIntro
 import org.springframework.security.oauth2.server.authorization.authentication.*;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 public final class IntrospectionProvider implements AuthenticationProvider {
     private final TokenActivity activity;
@@ -20,9 +21,11 @@ public final class IntrospectionProvider implements AuthenticationProvider {
 
     private final AndroidPilot pilot;
     private final DpopStore proofs;
+    private final Consumer<Boolean> decisions;
 
     public IntrospectionProvider(TokenActivity activity, Introspectors callers, String issuer,
-                                 AndroidPilot pilot, DpopStore proofs) {
+                                 AndroidPilot pilot, DpopStore proofs, Consumer<Boolean> decisions) {
+        this.decisions = decisions;
         this.pilot = pilot;
         this.proofs = proofs;
         this.activity = activity;
@@ -74,6 +77,8 @@ public final class IntrospectionProvider implements AuthenticationProvider {
             return status.tokenType("DPoP").claim("cnf", Map.of("jkt", row.binding().jkt())).build();
         }).orElseGet(() -> OAuth2TokenIntrospection.builder(false).build());
         if (!callers.current(api.caller)) throw denied();
+        // An inactive response is also HTTP 200. Only record a decision after the final caller check.
+        decisions.accept(result.isActive());
         return new OAuth2TokenIntrospectionAuthenticationToken(request.getToken(), api, result);
     }
 
