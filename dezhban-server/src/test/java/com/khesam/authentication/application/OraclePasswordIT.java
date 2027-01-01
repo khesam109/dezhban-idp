@@ -54,6 +54,7 @@ class OraclePasswordIT {
     private ObservedHashes hashes;
     private FaultInjectingStore faultStore;
     @TempDir static Path spool;
+    @TempDir static Path restricted;
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Timing {
@@ -108,7 +109,8 @@ class OraclePasswordIT {
         audit = owner.getBean(JdbcTemplate.class);
         runtime = new SpringApplicationBuilder(DezhbanApplication.class, Timing.class)
                 .run("--spring.profiles.active=oracle-test", testUrl, "--spring.main.web-application-type=none",
-                        "--dezhban.audit.emergency-directory=" + spool);
+                        "--dezhban.audit.emergency-directory=" + spool,
+                        "--dezhban.audit.restricted-directory=" + restricted);
         faultStore = runtime.getBean(FaultInjectingStore.class);
         jdbc = runtime.getBean(JdbcTemplate.class);
         accounts = runtime.getBean(Accounts.class);
@@ -306,6 +308,8 @@ class OraclePasswordIT {
         try (var files = Files.list(spool)) {
             var markers = files.toList();
             assertThat(markers).hasSize(1);
+            assertThat(Files.readString(restricted.resolve(markers.getFirst().getFileName())))
+                    .isEqualTo(Files.readString(markers.getFirst()));
             assertThat(Files.readString(markers.getFirst()))
                     .contains("LOGIN_AUDIT_UNCONFIRMED", flow.correlationId().toString())
                     .doesNotContain(user.name(), PASSWORD, LEGACY);

@@ -1,9 +1,10 @@
 # Dezhban
 
-Dezhban is a Java authorization server reference built one phase at a time. **Phase 18A checks JWT signing-key rotation before a guarded issuer starts.** Client administration, role delegation, support lookups, account changes, Android proof-bound access and both renewal pilots are off by default. The independent banking API checks every token online. No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
+Dezhban is a Java authorization server reference built one phase at a time. **Phase 18B adds private health checks and Prometheus metrics for the issuer.** Client administration, role delegation, support lookups, account changes, Android proof-bound access and both renewal pilots are off by default. The independent banking API checks every token online. No production device attestation verifier or native endpoint is enabled. The hardware and WebAuthn profiles are off by default. The company middleware and certificate-validation contracts still need verification. No consumer WebAuthn device has been approved. The [Phase 06A lab](docs/phases/06a-walkthrough.md) still covers Mofatesh identity verification and first-password setup. Browser sessions stay bounded in Tomcat. Keep the issuing profile isolated from production traffic pending key management, Oracle validation and resource-server review.
 
 ## Start here
 
+- [Phase 18B monitoring walkthrough](docs/phases/18b-walkthrough.md) · [Approved design](docs/phases/18b-health-observability.md) · [HTTPS and outage tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleOperationsIT.java)
 - [Phase 18A signing-key walkthrough](docs/phases/18a-walkthrough.md) · [Approved design and roadmap](docs/phases/18-operational-hardening.md) · [HTTPS rotation test](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleSigningRotationIT.java)
 - [Phase 17D walkthrough](docs/phases/17d-walkthrough.md) · [Approved database design](docs/phases/17d-client-administration.md) · [HTTPS client administration tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleClientAdministrationIT.java)
 - [Phase 17C walkthrough](docs/phases/17c-walkthrough.md) · [Approved database design](docs/phases/17c-role-delegation.md) · [HTTPS role delegation tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRoleDelegationIT.java)
@@ -49,6 +50,18 @@ mvn clean verify
 ```
 
 The default tests need no database service. They check identity and authenticator policies, HTTP access, migration startup, persistence wiring and module boundaries. Oracle changesets are skipped on H2 and the H2 test profile disables schema validation. Oracle integration tests validate the actual mappings. The server and the offline importer are separate executable JARs. Deploy only the server JAR on the web tier.
+
+## Phase 18B · Private health checks and metrics
+
+Enable `operations` alongside `authorization-code` and `token-lifecycle` only after [preparing the deployment](docs/phases/18b-walkthrough.md#4-prepare-the-deployment). A local monitoring agent authenticates with its own TLS certificate on `127.0.0.1:9444`. The listener is off by default. It accepts three GET routes.
+
+| Route | What it tells you |
+|---|---|
+| `/actuator/health/liveness` | Can the process keep running? An Oracle outage alone should never trigger a restart. |
+| `/actuator/health/readiness` | Can the issuer accept traffic? Boot must be ready and the cached Oracle check must be fresh and healthy. |
+| `/actuator/prometheus` | How are logins, token operations, sessions and the connection pool performing? Only fixed metric names and labels are exported. |
+
+The sampler uses [one read-only query](dezhban-server/src/main/resources/operations/readiness.sql) with existing grants. No schema migration is required. Review the [scrape configuration](ops/prometheus/scrape.yml) and [alert rules](ops/prometheus/alerts.yml). Audit evidence needs independent protected storage and incident routing even if Prometheus is unavailable.
 
 ## Phase 18A · Rotate signing keys safely
 
@@ -363,7 +376,7 @@ Follow the [Phase 05A lab](docs/phases/05a-walkthrough.md) for the approved mani
 
 ## Password deployment checks
 
-Before enabling any login traffic, review the [Phase 05 deployment checklist](docs/phases/05-walkthrough.md). Provision a private durable directory for emergency audit markers and set `DEZHBAN_AUDIT_EMERGENCY_DIRECTORY` to its absolute path. Reconcile incomplete Phase 04 test registrations, benchmark Argon2id and configure audit retention, restricted readers and alerting. The provider accepts trusted server-side login context. The browser adds local throttles. Size the session cap, configure upstream limits and verify the TLS and source address topology before exposing the service. Both opt-in authorization profiles attach the validated client to interactive OAuth logins. Direct logins retain a null client identifier.
+Before enabling any login traffic, review the [Phase 05 deployment checklist](docs/phases/05-walkthrough.md). Provision a private durable directory for emergency audit markers and set `DEZHBAN_AUDIT_EMERGENCY_DIRECTORY` to its absolute path. With `operations`, also configure a separate protected directory via `dezhban.audit.restricted-directory` for the [independent audit copy](docs/phases/18b-walkthrough.md#audit-failure-handling). General logs carry fixed failure codes. Reconcile incomplete Phase 04 test registrations, benchmark Argon2id and configure audit retention, restricted readers and alerting. The provider accepts trusted server-side login context. The browser adds local throttles. Size the session cap, configure upstream limits and verify the TLS and source address topology before exposing the service. Both opt-in authorization profiles attach the validated client to interactive OAuth logins. Direct logins retain a null client identifier.
 
 ## Learning sequence
 
@@ -394,7 +407,8 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [17C · role delegation](docs/phases/17c-walkthrough.md) | Restricted mobile role changes, assignment history and audit |
 | [17D · OAuth client administration](docs/phases/17d-walkthrough.md) | Independent registration review, scope changes, credential rotation and lifecycle controls |
 | [18A · Signing-key rotation](docs/phases/18a-walkthrough.md) | Guarded startup, independent fingerprints and key overlap |
-| [18B–18D · Operational hardening](docs/phases/18-operational-hardening.md) | Planned observability, capacity, recovery and retention |
+| [18B · Service health and observability](docs/phases/18b-walkthrough.md) | Private probes, cached Oracle readiness and privacy controls |
+| [18C–18D · Operational hardening](docs/phases/18-operational-hardening.md) | Planned capacity, recovery and retention |
 | 19 | OpenID Connect |
 
 The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method.

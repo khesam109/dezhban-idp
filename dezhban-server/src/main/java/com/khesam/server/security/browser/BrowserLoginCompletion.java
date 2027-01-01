@@ -52,6 +52,11 @@ public final class BrowserLoginCompletion {
         return login;
     }
 
+    /** A redirect alone is insufficient evidence of an audited session. */
+    public static boolean published(HttpServletRequest request) {
+        return request.getAttribute(KEY) instanceof Login login && login.published;
+    }
+
     static Login current(HttpServletRequest request) {
         return (Login) request.getAttribute(KEY);
     }

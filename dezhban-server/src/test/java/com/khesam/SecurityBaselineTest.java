@@ -92,6 +92,19 @@ class SecurityBaselineTest {
     }
 
     @Test
+    void operationsAreOptIn(@Autowired ApplicationContext context, @Autowired MockMvc mvc) throws Exception {
+        assertThat(context.containsBean("oracleSampler")).isFalse();
+        assertThat(context.containsBean("securityMetrics")).isFalse();
+        assertThat(context.containsBean("prometheusMeterRegistry")).isFalse();
+        assertThat(context.getEnvironment().getProperty("local.management.port")).isNull();
+        for (String endpoint : java.util.List.of("/actuator", "/actuator/health", "/actuator/health/liveness",
+                "/actuator/health/readiness", "/actuator/prometheus", "/actuator/env", "/livez", "/readyz")) {
+            var response = mvc.perform(get(endpoint).secure(true)).andExpect(status().isForbidden()).andReturn();
+            assertThat(response.getRequest().getSession(false)).isNull();
+        }
+    }
+
+    @Test
     void cleartextRequestsCannotStartALoginFlow(@Autowired MockMvc mvc) throws Exception {
         mvc.perform(get("/login")).andExpect(status().isForbidden());
     }

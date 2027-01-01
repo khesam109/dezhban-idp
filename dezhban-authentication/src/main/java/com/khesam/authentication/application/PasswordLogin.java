@@ -67,8 +67,7 @@ public class PasswordLogin {
             result = decide(attempt, username, raw);
         } catch (RuntimeException failure) {
             // Never log the original database diagnostic, request or encoder input.
-            LOG.log(System.Logger.Level.ERROR, "Password decision failed for {0} ({1})",
-                    attempt.id(), failure.getClass().getSimpleName());
+            LOG.log(System.Logger.Level.ERROR, "PASSWORD_DECISION_FAILED");
             try {
                 // Reuse the primary key. If the first commit was ambiguous, an existing
                 // audit record wins. Never replay the counter change or grant a login.
