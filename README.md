@@ -4,6 +4,7 @@ Dezhban is a Java authorization server reference built one phase at a time. **Ph
 
 ## Start here
 
+- [Phase 18B design for review](docs/phases/18b-health-observability.md) · Private health checks, bounded metrics and audit-failure alerts. No runtime changes yet.
 - [Phase 18A signing-key walkthrough](docs/phases/18a-walkthrough.md) · [Approved design and roadmap](docs/phases/18-operational-hardening.md) · [HTTPS rotation test](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleSigningRotationIT.java)
 - [Phase 17D walkthrough](docs/phases/17d-walkthrough.md) · [Approved database design](docs/phases/17d-client-administration.md) · [HTTPS client administration tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleClientAdministrationIT.java)
 - [Phase 17C walkthrough](docs/phases/17c-walkthrough.md) · [Approved database design](docs/phases/17c-role-delegation.md) · [HTTPS role delegation tests](dezhban-server/src/test/java/com/khesam/server/security/browser/OracleRoleDelegationIT.java)
@@ -394,7 +395,8 @@ Before enabling any login traffic, review the [Phase 05 deployment checklist](do
 | [17C · role delegation](docs/phases/17c-walkthrough.md) | Restricted mobile role changes, assignment history and audit |
 | [17D · OAuth client administration](docs/phases/17d-walkthrough.md) | Independent registration review, scope changes, credential rotation and lifecycle controls |
 | [18A · Signing-key rotation](docs/phases/18a-walkthrough.md) | Guarded startup, independent fingerprints and key overlap |
-| [18B–18D · Operational hardening](docs/phases/18-operational-hardening.md) | Planned observability, capacity, recovery and retention |
+| [18B · Service health and observability](docs/phases/18b-health-observability.md) | Proposed private probes, cached Oracle readiness and privacy controls |
+| [18C–18D · Operational hardening](docs/phases/18-operational-hardening.md) | Planned capacity, recovery and retention |
 | 19 | OpenID Connect |
 
 The mobile account accepts password **or** WebAuthn. The administrator uses a separate Sokan account and an approved hardware credential. Roles cannot substitute for a required method.
