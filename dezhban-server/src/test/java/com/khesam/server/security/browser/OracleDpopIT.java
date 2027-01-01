@@ -344,6 +344,9 @@ class OracleDpopIT extends NativeLab {
                      .run(target, "--server.address=127.0.0.1", "--server.port=" + port, "--server.ssl.enabled=true",
                              "--server.ssl.key-store=" + temp.resolve("https.p12").toUri(),
                              "--spring.profiles.active=authorization-code,native-oauth,token-lifecycle",
+                             // This one loopback source exercises multiple users' worth of native
+                             // exchanges and malformed proofs within a single rate-limit window.
+                             "--dezhban.browser.submissions-per-minute=120",
                              "--dezhban.android.client-id=" + client, "--dezhban.android.api-id=" + apiId,
                              "--dezhban.android.revision=2", "--dezhban.android.issuing=true",
                              "--dezhban.lifecycle.client-revocation=true", "--dezhban.authorization.issuer=" + base)) {

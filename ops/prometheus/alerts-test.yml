@@ -1,0 +1,71 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'up{job="dezhban"}'
+        values: '1 0 0 0 1'
+      - series: 'dezhban_audit_failures_total{job="dezhban",failure="MARKER_FAILED"}'
+        values: '0 1 1 1 1'
+      - series: 'dezhban_issuer_ready{job="dezhban"}'
+        values: '0 0 0 0 1'
+      - series: 'dezhban_signing_remaining_seconds{job="dezhban"}'
+        values: '2592000 604800'
+    alert_rule_test:
+      - eval_time: 15s
+        alertname: DezhbanAuditFailure
+        exp_alerts:
+          - exp_labels: {job: dezhban, failure: MARKER_FAILED, severity: page}
+            exp_annotations: {summary: Reconcile protected audit evidence immediately}
+      - eval_time: 15s
+        alertname: DezhbanUnready
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: DezhbanUnready
+        exp_alerts:
+          - exp_labels: {job: dezhban, severity: page}
+            exp_annotations: {summary: "Check Oracle, pool capacity and deployment state"}
+      - eval_time: 1m
+        alertname: DezhbanUnready
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: DezhbanScrapeLost
+        exp_alerts: []
+      - eval_time: 45s
+        alertname: DezhbanScrapeLost
+        exp_alerts:
+          - exp_labels: {job: dezhban, severity: page}
+            exp_annotations: {summary: Check agent connectivity and certificate validity}
+      - eval_time: 0s
+        alertname: DezhbanSigningRenewal
+        exp_alerts:
+          - exp_labels: {job: dezhban, severity: warning}
+            exp_annotations: {summary: Prepare signing certificate rotation}
+      - eval_time: 15s
+        alertname: DezhbanSigningRenewal
+        exp_alerts: []
+      - eval_time: 15s
+        alertname: DezhbanSigningExpiry
+        exp_alerts:
+          - exp_labels: {job: dezhban, severity: page}
+            exp_annotations: {summary: Signing certificate expires within seven days}
+  - interval: 15s
+    input_series:
+      - series: 'dezhban_sessions_active{job="dezhban"}'
+        values: '801+0x20'
+      - series: 'dezhban_sessions_limit{job="dezhban"}'
+        values: '1000+0x20'
+      - series: 'dezhban_connections_waiting{job="dezhban"}'
+        values: '1+0x4'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DezhbanSessionPressure
+        exp_alerts:
+          - exp_labels: {job: dezhban, severity: warning}
+            exp_annotations: {summary: Browser session count exceeds 80 percent of capacity}
+      - eval_time: 1m
+        alertname: DezhbanPoolWaiters
+        exp_alerts:
+          - exp_labels: {job: dezhban, severity: warning}
+            exp_annotations: {summary: Application threads are waiting for Oracle connections}
