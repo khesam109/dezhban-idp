@@ -1,6 +1,6 @@
 # Phase 18 · Operational hardening
 
-**Approved Phase 18A design** · Based on [Phase 17D](17d-walkthrough.md) at `7391a00`. See the [implementation and release guide](18a-walkthrough.md). The remaining milestones require separate reviews.
+**Approved Phase 18A design** · Based on [Phase 17D](17d-walkthrough.md) at `7391a00`. See the [implementation and release guide](18a-walkthrough.md). See also the [Phase 18B monitoring guide](18b-walkthrough.md). The remaining milestones require separate reviews.
 
 ## 1. Phase 18A database decision
 
@@ -82,7 +82,7 @@ For a debugger exercise, follow [CodeExchangeProvider](../../dezhban-server/src/
 
 | Review point | Focus | Database implications to review separately |
 |---|---|---|
-| [18B · Service health and observability](18b-health-observability.md) | Separate process liveness from dependency readiness. Keep probes private, expose bounded metrics, verify redaction and test audit-storage failure. | Prefer existing connectivity and permission checks. No proposed telemetry table. |
+| [18B · Service health and observability](18b-walkthrough.md) | Separate process liveness from dependency readiness. Keep probes private, expose bounded metrics, verify redaction and test audit-storage failure. | Uses existing runtime grants. No schema change. |
 | 18C · Capacity and recovery | Measure Tomcat sessions, password hashing cost, Oracle pool waits, introspection throughput, timeouts and rate limits. Exercise dependency outages, restart and restore. | Use representative query plans before proposing indexes. Validate that restoring a backup cannot silently reactivate revoked credentials or grants. |
 | 18D · Retention and production review | Decide evidence retention, legal holds, deletion ownership and recovery objectives. Verify production adapters for every feature selected for launch. | Review linked grant, proof, login and admin history together before scheduling any purge or proposing partitioning. |
 | 19 · OpenID Connect | Separate review of identity claims, discovery, keys and logout. | Depends on the approved issuer and key lifecycle. |

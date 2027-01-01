@@ -1,17 +1,17 @@
 # Phase 18B · Service health and observability
 
-**Proposal for review** · Based on [Phase 18A](18a-walkthrough.md) at `e10e937`. This branch contains design documentation only.
+**Approved design** · Based on [Phase 18A](18a-walkthrough.md) at `e10e937`. See the [walkthrough](18b-walkthrough.md) for implementation, tests and deployment checks.
 
 ## 1. Database decision
 
 **Keep the single DEZHBAN schema unchanged.** Use one bounded, read-only sample on the existing runtime connection pool. Store only its most recent outcome and completion time in memory. An external monitoring system retains metric history. The existing Oracle audit records and restricted emergency files remain the evidence for individual incidents.
 
-| Question | Proposed answer |
+| Question | Decision |
 |---|---|
 | Can the running issuer borrow a connection and reach the primary? | Use the same Hikari pool and Oracle service as requests. Read one row from DUAL with the database role and session user. Require PRIMARY and DEZHBAN_APP. |
 | Can it still resolve the access-token table? | Include a zero-row reference to DEZHBAN.OAUTH_ACCESS_TOKEN in that same statement to check SELECT access without reading customer rows. Use the [existing grant](../../dezhban-grants/src/main/resources/db/changelog/grants/012-authorization-code/sql/05-runtime.sql). |
 | Does that prove every operation can commit? | No. A read cannot prove DML privileges, free tablespace, the intended PDB or future commits. Validate service identity in deployment and monitor real operation failures. |
-| Where does the SQL live? | After approval, a separate Oracle resource in `dezhban-server/src/main/resources/operations/`. This is a deployment dependency check. It returns no grant or token data. |
+| Where does the SQL live? | See the [Oracle readiness query](../../dezhban-server/src/main/resources/operations/readiness.sql). This is a deployment dependency check. It returns no grant or token data. |
 | What changes in production? | No DDL, Liquibase changeset, sequence, index, partition, new account, runtime privilege or Hibernate mapping. No probe writes or scheduled scans of audit tables. |
 
 Do not reuse the [18A signing-key query](../../dezhban-grants/src/main/resources/grants/lifecycle/signing-key-usage.sql) on a timer. It groups outstanding JWTs for a deployment decision. Readiness should cost the same whether the service holds ten or three million accounts. Writing a heartbeat row would create avoidable commit traffic and still leave operators blind during an Oracle outage.
@@ -37,7 +37,7 @@ Spring Boot cautions against including shared dependencies in readiness. Here, n
 
 ## 3. Private management boundary
 
-I recommend **Spring Boot Actuator on a separate loopback HTTPS port**, consumed by a local monitoring agent. The proposal assumes an agent in the same network namespace and an independently provisioned monitoring certificate. Confirm those deployment details before activation. A host-level agent outside a container cannot reach the container's loopback directly.
+I recommend **Spring Boot Actuator on a separate loopback HTTPS port**, consumed by a local monitoring agent. The design assumes an agent in the same network namespace and an independently provisioned monitoring certificate. Confirm those deployment details before activation. A host-level agent outside a container cannot reach the container's loopback directly.
 
 | Option | Assessment |
 |---|---|
@@ -45,7 +45,7 @@ I recommend **Spring Boot Actuator on a separate loopback HTTPS port**, consumed
 | Dedicated loopback listener with a monitoring client certificate | Recommended. Restricts the exposed surface even when another local process can reach the port. Requires agent credentials and certificate rotation. |
 | Custom health controller and metrics format | Avoids Actuator dependencies but duplicates health-group, availability and registry behavior. |
 
-Add Boot's Actuator starter and the BOM-managed Micrometer Prometheus registry to the server only after approval. Keep management routes, the sampler and export off by default. Opt in with an `operations` profile for the servlet issuer with `authorization-code` and `token-lifecycle`. Reject migration, provisioning, authorization lab, shared port, non-loopback binding and missing TLS requirements. Keep [signing-guard](18a-walkthrough.md) independent. An enabled operations profile cannot override its decisions.
+Keep Boot's Actuator starter and the BOM-managed Micrometer Prometheus registry in the server module. Keep management routes, the sampler and export off by default. Opt in with an `operations` profile for the servlet issuer with `authorization-code` and `token-lifecycle`. Reject migration, provisioning, authorization lab, shared port, non-loopback binding and missing TLS requirements. Keep [signing-guard](18a-walkthrough.md) independent. An enabled operations profile cannot override its decisions.
 
 Require mutual TLS for the monitoring connection only, with a dedicated trust store restricted to the agent identity or its single-purpose issuing CA. Do not reuse the hardware-login CA, OAuth signing key, browser credentials, administration token or introspection caller secret. The Dezhban–Mofatesh trust arrangement is unchanged.
 
@@ -80,20 +80,21 @@ Use a registry allowlist with a finite set of meter names and permitted tag valu
 
 ## 5. Ownership and framework integration
 
-Keep the existing Maven boundaries. Proposed names under `com.khesam` are subject to approval. Spring wiring stays in `server.config`. No feature module imports the server or Prometheus.
+Keep the existing Maven boundaries. Spring wiring stays in `server.config`. No feature module imports the server or Prometheus.
 
 | Package and component | Responsibility and main dependencies |
 |---|---|
 | `server.config.OperationsConfiguration` | Boot wiring for the opt-in profile, configuration validation, health groups, local scheduler and meter filtering. Explicitly exclude the default database indicator from probes so it cannot make a second synchronous call. |
 | `server.config.ManagementSecurityConfiguration` | Spring Security rules for the management listener. Verify how the child management context shares the parent security infrastructure. Reject application routes on that connector and management routes on the public one. |
-| `server.operations.OracleReadiness` | Spring JDBC sampler with a single immutable in-memory result and bounded reason codes. Owns the SQL resource and freshness rules. |
+| `server.operations.OracleReadiness` | JDBC sampler with a single immutable in-memory result and bounded reason codes. Owns the SQL resource and freshness rules. |
 | `server.operations.OracleReadinessHealthIndicator` | Boot adapter reading the last sample without I/O. Combine with Boot readiness and liveness state for admission. Do not write a global availability event on each sample. |
+| `server.operations.SecurityRequestMetricsFilter` | Classify a fixed set of issuer requests and record completion once through SecurityMetrics. |
 | `server.operations.SecurityMetrics` | Micrometer adapter recording only fixed outcomes and durations from security filters and completed decisions. Registration and export failures must leave request and transaction outcomes unchanged. |
 | `authentication.api.AuditSignals` and existing `authentication.application.AuditFallback` | Minimal optional callback for fixed audit failure types. The server implements the callback. Keep marker creation and its failure handling in the authentication module. Pass no exception, attempt or flow data through the callback. |
 
 Instrument [browser completion](../../dezhban-server/src/main/java/com/khesam/server/security/browser/BrowserLoginCompletion.java), [authorization admission](../../dezhban-server/src/main/java/com/khesam/server/security/authorization/AuthorizationRequestPolicy.java), [token admission](../../dezhban-server/src/main/java/com/khesam/server/security/authorization/TokenAdmissionFilter.java) and the lifecycle chain without moving their security decisions. Read the primary Tomcat manager's counters without allocating or enumerating sessions. A failed telemetry callback must never suppress the emergency file write, create a second audit result or unlock access.
 
-**Version check.** The [project parent](../../pom.xml) selects Boot 4.2.0, whose BOM manages Micrometer 1.18.0. I checked the published artifacts and configuration metadata for [separate management contexts](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-actuator-autoconfigure/4.2.0/spring-boot-actuator-autoconfigure-4.2.0-sources.jar), [health groups and indicators](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-health/4.2.0/spring-boot-health-4.2.0-sources.jar), [the Prometheus scrape endpoint](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-micrometer-metrics/4.2.0/spring-boot-micrometer-metrics-4.2.0-sources.jar) and Micrometer's `MeterFilter.denyUnless`. Boot 4.2 places `HealthIndicator` in `org.springframework.boot.health.contributor`. The installed framework supports the proposed building blocks. The combined security behavior still requires integration tests.
+**Version check.** The [project parent](../../pom.xml) selects Boot 4.2.0, whose BOM manages Micrometer 1.18.0. I checked the published artifacts and configuration metadata for [separate management contexts](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-actuator-autoconfigure/4.2.0/spring-boot-actuator-autoconfigure-4.2.0-sources.jar), [health groups and indicators](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-health/4.2.0/spring-boot-health-4.2.0-sources.jar), [the Prometheus scrape endpoint](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-micrometer-metrics/4.2.0/spring-boot-micrometer-metrics-4.2.0-sources.jar) and Micrometer's `MeterFilter.denyUnless`. Boot 4.2 places `HealthIndicator` in `org.springframework.boot.health.contributor`. The [integration test](../../dezhban-server/src/test/java/com/khesam/server/security/browser/OracleOperationsIT.java) exercises both listeners together.
 
 ## 6. Acceptance and rollout
 
@@ -103,4 +104,4 @@ Instrument [browser completion](../../dezhban-server/src/main/java/com/khesam/se
 4. **Audit and privacy.** Extend [OraclePasswordIT](../../dezhban-server/src/test/java/com/khesam/authentication/application/OraclePasswordIT.java) and [session audit coverage](06-walkthrough.md). Inject an uncertain commit, failed marker write and failed metric callback separately and together. Reconcile retained markers against Oracle. Verify that only authorized incident responders receive identifiers. Capture logs, probe responses and scrapes with synthetic secret canaries. Send randomized paths and IDs and assert that meter count stays bounded.
 5. **Deployment.** Provision the agent and dedicated trust material before enabling the profile. Test monitoring credential renewal, restricted evidence shipping, scrape-loss detection and alert routing. Review proxy, agent and database diagnostics independently. Disable the profile and remove listener settings to roll back. Coordinate the restart using [18A](18a-walkthrough.md). No data rollback is required.
 
-**Approval requested for 18B.** Approve the unchanged schema, cached Oracle readiness, three private routes, agent certificate requirement and bounded metrics. The agent location and monitoring PKI are proposed deployment assumptions. If the collector runs on another host, review that topology before widening network exposure. Capacity targets and retention decisions remain in [18C and 18D](18-operational-hardening.md#6-remaining-operational-roadmap).
+**Before production rollout**, confirm agent location and monitoring PKI. If the collector runs on another host, review that topology before widening network exposure. Capacity targets and retention decisions remain in [18C and 18D](18-operational-hardening.md#6-remaining-operational-roadmap).
